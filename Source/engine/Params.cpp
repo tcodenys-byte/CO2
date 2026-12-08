@@ -4,6 +4,7 @@
 #include <cstring>
 #include <cmath>
 #include <algorithm>
+#include <vector>
 
 namespace co2
 {
@@ -30,6 +31,47 @@ const char* const kCoreNames[NumCores] = {
     "Clocked Noise", "Reso Noise",
     "Reso Sine", "Reso Saw", "Reso Sqr",
     "DualInv Saw", "DualInv Tri", "DualInv WT1", "DualInv WT2",
+    // Cobalt8 algorithms
+    "C VA Sweep",
+    "C VA Crushed",
+    "C Spread Saw",
+    "C Spread Sqr",
+    "C Spread Tri",
+    "C PWM",
+    "C PWM Dual",
+    "C PWM Tri Sqr",
+    "C PWM Saw Erase",
+    "C PWM Tri Pinch",
+    "C H-Sync Saw",
+    "C H-Sync Sqr",
+    "C H-Sync Tri",
+    "C Fractal Saw",
+    "C Fractal Sqr",
+    "C Fractal Tri",
+    "C Reverse Saw",
+    "C Reverse Sqr",
+    "C Reverse Tri",
+    "C Wind Amp Sync",
+    "C Metal Saw",
+    "C Metal Sqr",
+    "C Metal Tri",
+    "C RM Saw",
+    "C RM Sqr",
+    "C RM Tri",
+    "C RM Tri Sqr",
+    "C RM Saw Sqr",
+    "C RM Saw Tri",
+    "C FM Saw Squ",
+    "C FM Squ Squ",
+    "C FM Tri Squ",
+    "C Noise AM Saw",
+    "C Noise AM Squ",
+    "C Noise AM Tri",
+    "C Chaos Saw",
+    "C Chaos Sqr",
+    "C Chaos Tri",
+    "C Fold Tri",
+    "C Filt Noise",
 };
 
 const char* const kContourNames[NumCores] = {
@@ -49,6 +91,91 @@ const char* const kContourNames[NumCores] = {
     "Reduce", "Morph",
     "Reso", "Reso", "Reso",
     "Invert", "Invert", "Invert", "Invert",
+    "Shape",
+    "Shape",
+    "Weight",
+    "Weight",
+    "Weight",
+    "Width",
+    "Width",
+    "Width",
+    "Width",
+    "Width",
+    "Sync",
+    "Sync",
+    "Sync",
+    "Sync",
+    "Sync",
+    "Sync",
+    "Ratio",
+    "Ratio",
+    "Ratio",
+    "Sync",
+    "Sync",
+    "Sync",
+    "Sync",
+    "RM Coarse",
+    "RM Coarse",
+    "RM Coarse",
+    "RM Coarse",
+    "RM Coarse",
+    "RM Coarse",
+    "FM Depth",
+    "FM Depth",
+    "FM Depth",
+    "AM Depth",
+    "AM Depth",
+    "AM Depth",
+    "Ratio",
+    "Ratio",
+    "Ratio",
+    "Fold",
+    "Cutoff",
+};
+
+const char* const kParamBNames[NumCores] = {
+    "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+    "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+    "Spread",
+    "Crush",
+    "Spread",
+    "Spread",
+    "Spread",
+    "Spread",
+    "Spread",
+    "Asym",
+    "Asym",
+    "Asym",
+    "Sub",
+    "Sub",
+    "Sub",
+    "Asym",
+    "Asym",
+    "Asym",
+    "Asym",
+    "Asym",
+    "Asym",
+    "Wind Shape",
+    "Carrier",
+    "Carrier",
+    "Carrier",
+    "RM Fine",
+    "RM Fine",
+    "RM Fine",
+    "RM Fine",
+    "RM Fine",
+    "RM Fine",
+    "Mod Freq",
+    "Mod Freq",
+    "Mod Freq",
+    "Filter",
+    "Filter",
+    "Filter",
+    "Rand",
+    "Rand",
+    "Rand",
+    "DC Offset",
+    "Morph",
 };
 
 const char* const kFilterNames[NumFilters] = {
@@ -60,6 +187,7 @@ const char* const kFilterNames[NumFilters] = {
     "L Notch", "L Notch Alt", "L LP+Notch", "L LP+Notch Alt", "L LP+Notch+Res",
     "L BP+Notch", "L BP+Notch+Res", "L Phaser", "L HP+Notch", "L HP+Notch+Res", "L Peaking",
     "Adj Phaser",
+    "C Reso LP", "C Balanced LP", "C Balanced HP", "C Balanced Phase",
 };
 
 const char* const kXCoreNames[6] = { "RM", "Min Mod", "Mod LP", "Shaper", "Single RM", "Single Contour" };
@@ -131,7 +259,7 @@ const char* const kDestNames[NumDests + 1] = {
     "FX1 A", "FX1 B", "FX1 C", "FX1 D", "FX1 E", "FX1 F",
     "FX2 A", "FX2 B", "FX2 C", "FX2 D", "FX2 E", "FX2 F",
     "FX3 A", "FX3 B", "FX3 C", "FX3 D", "FX3 E", "FX3 F",
-    "None",
+    "None", "-", "-", "Osc1 Param B", "Osc2 Param B",
 };
 const char* const kDestShort[NumDests + 1] = {
     "Osc1 Cont", "Osc2 Cont", "XMod", "Osc1 Lvl", "Osc2 Lvl", "Osc1 Pitch", "Osc2 Pitch",
@@ -145,7 +273,7 @@ const char* const kDestShort[NumDests + 1] = {
     "FX1-A", "FX1-B", "FX1-C", "FX1-D", "FX1-E", "FX1-F",
     "FX2-A", "FX2-B", "FX2-C", "FX2-D", "FX2-E", "FX2-F",
     "FX3-A", "FX3-B", "FX3-C", "FX3-D", "FX3-E", "FX3-F",
-    "-",
+    "-", "-", "-", "Osc1 B", "Osc2 B",
 };
 const char* const kChordInvNames[6] = { "Oct 1:n", "Oct 2:n", "Even 1:n", "Odd 1:n", "Shuffle 1", "Shuffle n" };
 const char* const kDelayModeNames[3] = { "Colour", "Clean", "Long" };
@@ -178,7 +306,7 @@ void formatParam (int p, int v, char* out, int n)
         case P_ARP_OCT: std::snprintf (out, (size_t) n, "%d Oct", v + 1); return;
         case P_FX1_TYPE: case P_FX2_TYPE: case P_FX3_TYPE: pr (kFxNames[std::clamp (v, 0, NumFx - 1)]); return;
         case P_FX_MODE: pr (kDelayModeNames[std::clamp (v, 0, 2)]); return;
-        case P_CUT_SCALING: pr (v ? "Bipolar" : "Relative"); return;
+        case P_CUT_SCALING: pr (v == 2 ? "Legacy" : v ? "Bipolar" : "Relative"); return;
         case P_OCTAVE: std::snprintf (out, (size_t) n, "%+d", v - 3); return;
         case P_CHORD_INV:
             if (v == 0) pr ("Off");
@@ -196,7 +324,7 @@ void formatParam (int p, int v, char* out, int n)
     {
         const int k = (p - P_S1_SRC) % 3;
         if (k == 0) { pr (kSourceNames[std::clamp (v, 0, NumSources)]); return; }
-        if (k == 1) { pr (kDestNames[std::clamp (v, 0, NumDests)]); return; }
+        if (k == 1) { pr (kDestNames[std::clamp (v, 0, NumDests - 1)]); return; }
     }
     switch (d.kind)
     {
@@ -209,8 +337,11 @@ void formatParam (int p, int v, char* out, int n)
 }
 
 // ---------------------------------------------------------------- patch record
-void paramsFromPatch (const uint8_t rec[128], int* values)
+void paramsFromPatch (const uint8_t recIn[128], int* values, int model)
 {
+    uint8_t conv[128];
+    const uint8_t* rec = recIn;
+    if (model == MODEL_COBALT) { convertCobalt (recIn, conv); rec = conv; }
     for (int p = 0; p < NumParams; ++p)
     {
         const auto& d = kParams[p];
@@ -224,7 +355,10 @@ void paramsFromPatch (const uint8_t rec[128], int* values)
             case PK_2BIT:    v = (b >> d.shift) & 3; break;
             case PK_SHL4:    v = b >> 4; break;
             case PK_SCALE7:  v = std::min (6, b / 18); break;
-            case PK_NONE127: v = b > d.max - 1 ? d.max : b; break;
+            case PK_NONE127:
+                if (d.max == 62) v = (b == 127 || ! isDest (b)) ? DST_NONE : b;      // destination
+                else v = b >= d.max ? d.max : b;                                   // source
+                break;
             default: break;
         }
         if (p == P_LFO1_SHAPE || p == P_LFO2_SHAPE || p == P_LFO3_SHAPE) v = std::min (14, b / 9);
@@ -249,10 +383,83 @@ void patchFromParams (const int* values, uint8_t rec[128])
             case PK_2BIT:    b = (uint8_t) (b | (v << d.shift)); break;
             case PK_SHL4:    b = (uint8_t) (v << 4); break;
             case PK_SCALE7:  b = (uint8_t) (v * 18 + 1); break;
-            case PK_NONE127: b = (uint8_t) (v >= d.max ? 127 : v); break;
+            case PK_NONE127:
+                if (d.max == 62) b = (uint8_t) (isDest (v) ? v : 127);
+                else b = (uint8_t) (v >= d.max ? 127 : v);
+                break;
             default:         b = (uint8_t) v; break;
         }
         if (p == P_LFO1_SHAPE || p == P_LFO2_SHAPE || p == P_LFO3_SHAPE) b = (uint8_t) (v * 9);
+    }
+}
+
+// ---------------------------------------------------------------- Cobalt8 -> CO2 layout
+// Follows the published Cobalt-to-Carbon import: Alg -> Core 56 + Alg, Param B -> +0x66/+0x67, Mix -> the two
+// Levels, filter types renumbered, Cutoff Scaling 0/1/2 (Legacy/Relative/Bipolar) -> 2/0/1, LFO shapes and modes
+// re-encoded, mod destinations renumbered (Carbon inserts LFO1-3 Transform at 16-18).
+float levelGain (float level01);   // Osc.cpp
+
+static int levelFor (float rel)
+{
+    const float full = levelGain (1.0f);
+    int best = 0; float err = 1e9f;
+    for (int n = 0; n < 128; ++n)
+    {
+        const float e = std::abs (levelGain ((float) n / 127.0f) - rel * full);
+        if (e < err) { err = e; best = n; }
+    }
+    return best;
+}
+
+void convertCobalt (const uint8_t in[128], uint8_t r[128])
+{
+    std::memcpy (r, in, 128);
+    for (int i = 0; i < 128; ++i) r[i] &= 0x7F;
+    r[0x31] = (uint8_t) (NumCarbonCores + std::min<int> (in[0x31], 39));
+    r[0x32] = (uint8_t) (NumCarbonCores + std::min<int> (in[0x32], 39));
+    r[0x66] = in[0x09] & 0x7F;
+    r[0x67] = in[0x0A] & 0x7F;
+    const int mix = in[0x08] & 0x7F;
+    const float m = mix >= 126 ? 1.0f : (float) mix / 127.0f;
+    // Cobalt crossfades o1 + m (o2 - o1): keep its ratio, the louder oscillator at full level
+    const float top = std::max (m, 1.0f - m);
+    r[0x09] = (uint8_t) levelFor ((1.0f - m) / top);
+    r[0x0A] = (uint8_t) levelFor (m / top);
+    r[0x08] = 0;
+    r[0x65] = 0;
+    const int ft = in[0x33];
+    r[0x33] = (uint8_t) (ft <= 3 ? 34 + ft : ft <= 5 ? ft - 4 : std::min (ft, 30) + 2);
+    const int cs = in[0x63];
+    r[0x63] = (uint8_t) (cs == 0 ? 2 : cs == 1 ? 0 : 1);
+    r[0x64] = 63;
+    // LFO shapes: 7 waveforms (18 values each) -> the Carbon shapes that render them at Transform 0
+    static const int shapeMap[7] = { 0, 2, 6, 7, 10, 13, 14 };
+    for (int off : { 0x1D, 0x26, 0x61 }) r[off] = (uint8_t) (shapeMap[std::min (6, in[off] / 18)] * 9);
+    // LFO modes: LFO1 +0x2A, LFO2 +0x2B, LFO3 +0x28, each 0-41 Retrig, 42-83 Free, 84 Single
+    auto mode = [] (int v) { return v >= 84 ? 2 : v >= 42 ? 1 : 0; };
+    r[0x28] = (uint8_t) (mode (in[0x2A]) | (mode (in[0x2B]) << 2) | (mode (in[0x28]) << 4));
+    r[0x2A] = r[0x2B] = 63;
+    // mod matrix
+    struct Slot { int s, d, dep; } slots[8];
+    for (int i = 0; i < 8; ++i) slots[i] = { in[0x68 + i * 3], in[0x69 + i * 3], in[0x6A + i * 3] };
+    std::vector<Slot> extra;
+    for (auto& sl : slots)
+    {
+        if (sl.s == 127 || sl.d == 127) { sl.s = sl.d = 127; continue; }
+        if (sl.d == 2) { extra.push_back ({ sl.s, D_LEVEL1, 126 - sl.dep }); sl.d = D_LEVEL2; }   // Mix
+        else if (sl.d == 3) sl.d = D_PARAMB1;
+        else if (sl.d == 4) sl.d = D_PARAMB2;
+        else if (sl.d >= 16 && sl.d <= 54) sl.d += 3;
+        else if (sl.d > 54) sl.d = 127;
+    }
+    for (auto& e : extra)
+        for (auto& sl : slots)
+            if (sl.s == 127) { sl = e; break; }
+    for (int i = 0; i < 8; ++i)
+    {
+        r[0x68 + i * 3] = (uint8_t) slots[i].s;
+        r[0x69 + i * 3] = (uint8_t) slots[i].d;
+        r[0x6A + i * 3] = (uint8_t) std::clamp (slots[i].dep, 0, 127);
     }
 }
 

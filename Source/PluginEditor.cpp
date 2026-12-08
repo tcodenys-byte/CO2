@@ -62,7 +62,7 @@ void MatrixCell::refresh()
     String t, bo;
     if (slot >= 0)
     {
-        t = kDestShort[jlimit (0, NumDests, proc.getValue (P_S1_DST + slot * 3))];
+        t = kDestShort[jlimit (0, NumDests - 1, proc.getValue (P_S1_DST + slot * 3))];
         bo = kSourceShort[jlimit (0, NumSources, proc.getValue (P_S1_SRC + slot * 3))];
     }
     else
@@ -113,7 +113,8 @@ void MatrixCell::mouseDown (const MouseEvent& e)
         PopupMenu osc, lfo, filt, env, fxm, other;
         for (int d = 0; d < NumDests; ++d)
         {
-            PopupMenu* sub = d <= 6 ? &osc : d <= 18 ? &lfo : d <= 21 ? &filt : d <= 36 ? &env : d >= 39 ? &fxm : &other;
+            if (! isDest (d)) continue;
+            PopupMenu* sub = d <= 6 || d >= 61 ? &osc : d <= 18 ? &lfo : d <= 21 ? &filt : d <= 36 ? &env : d >= 39 && d <= 57 ? &fxm : &other;
             sub->addItem (100 + d, kDestNames[d], true, d == cur);
         }
         m.addSubMenu ("Oscillators", osc); m.addSubMenu ("LFOs", lfo); m.addSubMenu ("Filter", filt);
@@ -434,10 +435,10 @@ int Panel::paramFor (int k) const
         case K_LFO_DEPTH: return lfoDepth[l];
         case K_LFO_SHAPE: return patchOn ? lfoMode[l] : lfoShape[l];
         case K_LFO_TRANS: return lfoTrans[l];
-        case K_CONTOUR1:  return shiftOn ? P_CORE1 : P_CONTOUR1;
+        case K_CONTOUR1:  return patchOn ? P_PARAMB1 : shiftOn ? P_CORE1 : P_CONTOUR1;
         case K_TUNE1:     return shiftOn ? P_OSC1_FINE : P_OSC1_TUNE;
         case K_TUNE2:     return shiftOn ? P_OSC2_FINE : P_OSC2_TUNE;
-        case K_CONTOUR2:  return shiftOn ? P_CORE2 : P_CONTOUR2;
+        case K_CONTOUR2:  return patchOn ? P_PARAMB2 : shiftOn ? P_CORE2 : P_CONTOUR2;
         case K_LEVEL1:    return patchOn ? P_VINTAGE : shiftOn ? P_GLIDE : P_LEVEL1;
         case K_XMOD:      return patchOn ? P_FREE_RUN : shiftOn ? P_XCORE : P_XMOD;
         case K_LEVEL2:    return patchOn ? P_WIDTH : shiftOn ? P_DRIFT : P_LEVEL2;
@@ -465,7 +466,8 @@ int Panel::destForParam (int p)
 {
     switch (p)
     {
-        case P_CONTOUR1: return D_CONTOUR1; case P_CONTOUR2: return D_CONTOUR2; case P_XMOD: return D_XMOD;
+        case P_CONTOUR1: return D_CONTOUR1; case P_CONTOUR2: return D_CONTOUR2;
+        case P_PARAMB1: return D_PARAMB1; case P_PARAMB2: return D_PARAMB2; case P_XMOD: return D_XMOD;
         case P_LEVEL1: return D_LEVEL1; case P_LEVEL2: return D_LEVEL2;
         case P_OSC1_TUNE: case P_OSC1_FINE: return D_PITCH1;
         case P_OSC2_TUNE: case P_OSC2_FINE: return D_PITCH2;
@@ -621,8 +623,8 @@ String Panel::settingText (int id) const
 void Panel::buildPages()
 {
     auto range = [] (int a, int b) { std::vector<int> v; for (int i = a; i <= b; ++i) v.push_back (i); return v; };
-    pages.push_back ({ "OSCILLATORS", { P_CORE1, P_CONTOUR1, P_OSC1_TUNE, P_OSC1_FINE, P_LEVEL1, P_CORE2, P_CONTOUR2, P_OSC2_TUNE,
-                                         P_OSC2_FINE, P_LEVEL2, P_XCORE, P_XMOD, P_DRIFT, P_FREE_RUN, P_VINTAGE } });
+    pages.push_back ({ "OSCILLATORS", { P_CORE1, P_CONTOUR1, P_PARAMB1, P_OSC1_TUNE, P_OSC1_FINE, P_LEVEL1, P_CORE2, P_CONTOUR2, P_PARAMB2,
+                                         P_OSC2_TUNE, P_OSC2_FINE, P_LEVEL2, P_XCORE, P_XMOD, P_DRIFT, P_FREE_RUN, P_VINTAGE } });
     pages.push_back ({ "FILTER", { P_FILTER_TYPE, P_CUTOFF, P_RESO, P_WARP, P_CUT_SCALING, P_NOTE_CUTOFF, P_AFT_CUTOFF } });
     pages.push_back ({ "FILTER EG", { P_FEG_A, P_FEG_D, P_FEG_S, P_FEG_R, P_FEG_AMT, P_FEG_TYPE } });
     pages.push_back ({ "AMP EG", { P_AEG_A, P_AEG_D, P_AEG_S, P_AEG_R, P_AEG_AMT, P_AEG_TYPE, P_VELO_AEG } });
@@ -963,22 +965,23 @@ void Panel::paintOled (Graphics& g, Rectangle<float> r)
         g.setFont (mono (15.0f));
         g.drawText (value, a.removeFromTop (20), Justification::centredLeft, true);
         auto box = a.reduced (0, 4);
-        const bool oscP = code == P_CORE1 || code == P_CONTOUR1 || code == P_CORE2 || code == P_CONTOUR2;
+        const bool oscP = code == P_CORE1 || code == P_CONTOUR1 || code == P_CORE2 || code == P_CONTOUR2 || code == P_PARAMB1 || code == P_PARAMB2;
         const bool egP = code >= P_FEG_A && code <= P_AEG_R ? true : (code >= P_MEG_A && code <= P_MEG_R) || code == P_FEG_TYPE || code == P_AEG_TYPE || code == P_MEG_TYPE;
         const int lfoI = code == P_LFO1_SHAPE || code == P_LFO1_TRANS ? 0 : code == P_LFO2_SHAPE || code == P_LFO2_TRANS ? 1 : code == P_LFO3_SHAPE || code == P_LFO3_TRANS ? 2 : -1;
         if (oscP)
         {
-            const int o = (code == P_CORE2 || code == P_CONTOUR2) ? 1 : 0;
+            const int o = (code == P_CORE2 || code == P_CONTOUR2 || code == P_PARAMB2) ? 1 : 0;
             Osc osc; osc.core = proc.getValue (o ? P_CORE2 : P_CORE1);
             const float c = (float) proc.getValue (o ? P_CONTOUR2 : P_CONTOUR1) / 127.0f;
+            const float pb = (float) proc.getValue (o ? P_PARAMB2 : P_PARAMB1) / 127.0f;
             std::vector<float> wv (240);
             osc.reset (true, 0.0f);
-            for (int i = 0; i < 480; ++i) { const float y = osc.process (1.0f / 240.0f, c); if (i >= 240) wv[(size_t) (i - 240)] = y; }
+            for (int i = 0; i < 480; ++i) { const float y = osc.process (1.0f / 240.0f, c, pb); if (i >= 240) wv[(size_t) (i - 240)] = y; }
             float pk = 0.0f; for (auto v : wv) pk = jmax (pk, std::abs (v));
             const float sc = pk > 0.0f ? 1.0f / pk : 1.0f;
             drawWave (box, [&] (float t) { return wv[(size_t) jlimit (0, 239, (int) (t * 239.0f))] * sc; });
             g.setFont (mono (7.5f, false)); g.setColour (oledDim);
-            g.drawText (String (kContourNames[osc.core]), box.removeFromBottom (9), Justification::bottomRight);
+            g.drawText (String (kContourNames[osc.core]) + (*kParamBNames[osc.core] ? String (" / ") + kParamBNames[osc.core] : String()), box.removeFromBottom (9), Justification::bottomRight);
         }
         else if (egP)
         {

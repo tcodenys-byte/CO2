@@ -63,7 +63,8 @@ public:
     int currentBank = 0, currentSlot = -1;
     std::function<void()> onPatchChanged;
     void initPatch();
-    void applyPatchRecord (const uint8_t rec[128], const juce::String& name);
+    // model: 0x1D Carbon8 (as is), 0x19 Cobalt8 (converted to CO2's Carbon+Cobalt layout)
+    void applyPatchRecord (const uint8_t rec[128], const juce::String& name, int model = co2::MODEL_CARBON);
     void makePatchRecord (uint8_t rec[128]) const;
     bool loadSyxFile (const juce::File& f);                 // first patch in the file
     bool saveSyxFile (const juce::File& f);
@@ -111,6 +112,7 @@ private:
     // incoming SysEx patch dump (audio thread -> message thread)
     juce::SpinLock sysexLock;
     std::vector<uint8_t> pendingSysex;
+    int pendingModel = co2::MODEL_CARBON;
     // CC -> parameter (audio thread -> message thread)
     juce::AbstractFifo ccFifo { 512 };
     std::array<int, 512> ccParam {}, ccValue {};

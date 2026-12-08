@@ -80,9 +80,10 @@ float Filter::process (float x, float hz, float r, float w)
         return 1.2f * (m[0] * la + m[1] * ba + m[2] * ha + m[3] * lb + m[4] * bb + m[5] * hb);
     }
 
-    // ---- ladder (L modes and Adj Phaser)
-    const bool phaser = type == 33;
-    const float drive = phaser ? 0.0f : w;
+    // ---- ladder (L modes, Adj Phaser, Cobalt Reso LP / Balanced LP / HP / Phase)
+    const bool phaser = type == 33 || type == 37;
+    const bool cobaltMorph = type >= 34;
+    const float drive = phaser || cobaltMorph ? 0.0f : w;
     const float in = (clampf (x, -4.0f, 4.0f) + 0.1f) * (1.0f + 5.65f * drive);
     const float G = g / (1.0f + g);
     const float kBase = r * 4.3f * 1.38f;
@@ -112,9 +113,22 @@ float Filter::process (float x, float hz, float r, float w)
         out = u - 4.0f * y[0] + 4.0f * (w2 + 2.0f) * y[1] - 8.0f * (w2 + 1.0f) * y[2] + 4.0f * (w2 + 1.0f) * y[3];
         out *= 0.5f;
     }
+    else if (type == 34)
+    {
+        // Reso LP: Morph fades 12 dB -> 24 dB
+        out = lerp (y[1], y[3], w);
+    }
+    else if (type == 35 || type == 36)
+    {
+        // Balanced LP / HP: Morph fades 12 dB -> 24 dB, passband held up as the resonance rises
+        const float comp = 1.0f + k * (type == 35 ? 0.45f : 0.25f);
+        const float lp = lerp (y[1], y[3], w);
+        const float hp = lerp (u - 2.0f * y[0] + y[1], u - 4.0f * y[0] + 6.0f * y[1] - 4.0f * y[2] + y[3], w);
+        out = (type == 35 ? lp : hp) * comp;
+    }
     else
     {
-        const float* m = kLMix[type - 8];
+        const float* m = kLMix[std::min (type, 32) - 8];
         out = m[0] * u + m[1] * y[0] + m[2] * y[1] + m[3] * y[2] + m[4] * y[3];
     }
     return out / (1.0f + 1.4125f * drive);

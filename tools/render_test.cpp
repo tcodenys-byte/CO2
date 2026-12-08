@@ -32,7 +32,7 @@ static bool loadSyx (const std::string& path, int* values)
     std::ifstream f (path, std::ios::binary);
     std::vector<uint8_t> d ((std::istreambuf_iterator<char> (f)), {});
     if (d.size() < 137 || d[0] != 0xF0 || d[1] != 0x00 || d[2] != 0x21 || d[3] != 0x07 || d[5] != 0x02) return false;
-    paramsFromPatch (d.data() + 8, values);
+    paramsFromPatch (d.data() + 8, values, d[4]);
     return true;
 }
 

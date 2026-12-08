@@ -17,10 +17,17 @@ struct Osc
     uint32_t lfsr = 0x7FFF;
     float svfLow = 0, svfBand = 0;
     Rng rng;
+    // Cobalt algorithm state
+    double ph2 = 0.0, ph3 = 0.0;
+    int cycle = 0;
+    float nlp = 0.0f, chaosR = 1.0f;
+    float invFs = 1.0f / 96000.0f;   // engine rate (set by the engine)
 
     void reset (bool resetPhase, float startPhase = 0.0f);
-    // dt = cycles per sample, c = contour 0..1
-    float process (float dt, float c);
+    // dt = cycles per sample, c = contour (Cobalt: Param A) 0..1, b = Cobalt Param B 0..1
+    float process (float dt, float c, float b = 0.0f);
+private:
+    float cobalt (int alg, float p, bool wrapped, float dt, float a, float b);
 };
 
 // o1/o2 = oscillator outputs, x = XMod 0..1, g1/g2 = level gains

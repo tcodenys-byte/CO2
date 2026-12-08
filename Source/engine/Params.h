@@ -101,9 +101,9 @@ enum Pack : uint8_t
     X(ARP_DIR,      "arp_dir",      "Arp Direction",      K_ENUM,   14, 0,   0x2E, PK_BYTE, 0) \
     X(ARP_DIV,      "arp_div",      "Arp Division",       K_ENUM,   15, 2,   0x2F, PK_BYTE, 0) \
     X(ARP_SWING,    "arp_swing",    "Swing",              K_BI,    127, 63,  0x30, PK_BYTE, 0) \
-    X(CORE1,        "core1",        "Osc1 Core",          K_ENUM,   55, 0,   0x31, PK_BYTE, 0) \
-    X(CORE2,        "core2",        "Osc2 Core",          K_ENUM,   55, 0,   0x32, PK_BYTE, 0) \
-    X(FILTER_TYPE,  "filter_type",  "Filter Type",        K_ENUM,   33, 8,   0x33, PK_BYTE, 0) \
+    X(CORE1,        "core1",        "Osc1 Core",          K_ENUM,   95, 0,   0x31, PK_BYTE, 0) \
+    X(CORE2,        "core2",        "Osc2 Core",          K_ENUM,   95, 0,   0x32, PK_BYTE, 0) \
+    X(FILTER_TYPE,  "filter_type",  "Filter Type",        K_ENUM,   37, 8,   0x33, PK_BYTE, 0) \
     X(FEG_TYPE,     "feg_type",     "FEG Type",           K_ENUM,    7, 0,   0x34, PK_BYTE, 0) \
     X(AEG_TYPE,     "aeg_type",     "AEG Type",           K_ENUM,    7, 0,   0x35, PK_BYTE, 0) \
     X(MEG_TYPE,     "meg_type",     "MEG Type",           K_ENUM,    7, 0,   0x36, PK_BYTE, 0) \
@@ -151,32 +151,34 @@ enum Pack : uint8_t
     X(LFO3_RATE,    "lfo3_rate",    "LFO3 Rate",          K_RAW,   127, 60,  0x60, PK_BYTE, 0) \
     X(LFO3_SHAPE,   "lfo3_shape",   "LFO3 Shape",         K_ENUM,   14, 0,   0x61, PK_BYTE, 0) \
     X(VINTAGE,      "vintage",      "Vintage",            K_RAW,   127, 20,  0x62, PK_BYTE, 0) \
-    X(CUT_SCALING,  "cut_scaling",  "Cutoff Scaling",     K_ENUM,    1, 0,   0x63, PK_BYTE, 0) \
+    X(CUT_SCALING,  "cut_scaling",  "Cutoff Scaling",     K_ENUM,    2, 0,   0x63, PK_BYTE, 0) \
     X(LFO3_TRANS,   "lfo3_trans",   "LFO3 Transform",     K_BI,    127, 63,  0x64, PK_BYTE, 0) \
     X(XCORE,        "xcore",        "XCore",              K_ENUM,    5, 0,   0x65, PK_BYTE, 0) \
+    X(PARAMB1,      "paramb1",      "Osc1 Param B",       K_RAW,   127, 0,   0x66, PK_BYTE, 0) \
+    X(PARAMB2,      "paramb2",      "Osc2 Param B",       K_RAW,   127, 0,   0x67, PK_BYTE, 0) \
     X(S1_SRC, "s1_src", "Slot1 Source", K_ENUM, 12, 12, 0x68, PK_NONE127, 0) \
-    X(S1_DST, "s1_dst", "Slot1 Dest",   K_ENUM, 58, 58, 0x69, PK_NONE127, 0) \
+    X(S1_DST, "s1_dst", "Slot1 Dest",   K_ENUM, 62, 58, 0x69, PK_NONE127, 0) \
     X(S1_DEP, "s1_dep", "Slot1 Depth",  K_BI,  127, 63, 0x6A, PK_BYTE, 0) \
     X(S2_SRC, "s2_src", "Slot2 Source", K_ENUM, 12, 12, 0x6B, PK_NONE127, 0) \
-    X(S2_DST, "s2_dst", "Slot2 Dest",   K_ENUM, 58, 58, 0x6C, PK_NONE127, 0) \
+    X(S2_DST, "s2_dst", "Slot2 Dest",   K_ENUM, 62, 58, 0x6C, PK_NONE127, 0) \
     X(S2_DEP, "s2_dep", "Slot2 Depth",  K_BI,  127, 63, 0x6D, PK_BYTE, 0) \
     X(S3_SRC, "s3_src", "Slot3 Source", K_ENUM, 12, 12, 0x6E, PK_NONE127, 0) \
-    X(S3_DST, "s3_dst", "Slot3 Dest",   K_ENUM, 58, 58, 0x6F, PK_NONE127, 0) \
+    X(S3_DST, "s3_dst", "Slot3 Dest",   K_ENUM, 62, 58, 0x6F, PK_NONE127, 0) \
     X(S3_DEP, "s3_dep", "Slot3 Depth",  K_BI,  127, 63, 0x70, PK_BYTE, 0) \
     X(S4_SRC, "s4_src", "Slot4 Source", K_ENUM, 12, 12, 0x71, PK_NONE127, 0) \
-    X(S4_DST, "s4_dst", "Slot4 Dest",   K_ENUM, 58, 58, 0x72, PK_NONE127, 0) \
+    X(S4_DST, "s4_dst", "Slot4 Dest",   K_ENUM, 62, 58, 0x72, PK_NONE127, 0) \
     X(S4_DEP, "s4_dep", "Slot4 Depth",  K_BI,  127, 63, 0x73, PK_BYTE, 0) \
     X(S5_SRC, "s5_src", "Slot5 Source", K_ENUM, 12, 12, 0x74, PK_NONE127, 0) \
-    X(S5_DST, "s5_dst", "Slot5 Dest",   K_ENUM, 58, 58, 0x75, PK_NONE127, 0) \
+    X(S5_DST, "s5_dst", "Slot5 Dest",   K_ENUM, 62, 58, 0x75, PK_NONE127, 0) \
     X(S5_DEP, "s5_dep", "Slot5 Depth",  K_BI,  127, 63, 0x76, PK_BYTE, 0) \
     X(S6_SRC, "s6_src", "Slot6 Source", K_ENUM, 12, 12, 0x77, PK_NONE127, 0) \
-    X(S6_DST, "s6_dst", "Slot6 Dest",   K_ENUM, 58, 58, 0x78, PK_NONE127, 0) \
+    X(S6_DST, "s6_dst", "Slot6 Dest",   K_ENUM, 62, 58, 0x78, PK_NONE127, 0) \
     X(S6_DEP, "s6_dep", "Slot6 Depth",  K_BI,  127, 63, 0x79, PK_BYTE, 0) \
     X(S7_SRC, "s7_src", "Slot7 Source", K_ENUM, 12, 12, 0x7A, PK_NONE127, 0) \
-    X(S7_DST, "s7_dst", "Slot7 Dest",   K_ENUM, 58, 58, 0x7B, PK_NONE127, 0) \
+    X(S7_DST, "s7_dst", "Slot7 Dest",   K_ENUM, 62, 58, 0x7B, PK_NONE127, 0) \
     X(S7_DEP, "s7_dep", "Slot7 Depth",  K_BI,  127, 63, 0x7C, PK_BYTE, 0) \
     X(S8_SRC, "s8_src", "Slot8 Source", K_ENUM, 12, 12, 0x7D, PK_NONE127, 0) \
-    X(S8_DST, "s8_dst", "Slot8 Dest",   K_ENUM, 58, 58, 0x7E, PK_NONE127, 0) \
+    X(S8_DST, "s8_dst", "Slot8 Dest",   K_ENUM, 62, 58, 0x7E, PK_NONE127, 0) \
     X(S8_DEP, "s8_dep", "Slot8 Depth",  K_BI,  127, 63, 0x7F, PK_BYTE, 0) \
     X(VOLUME,       "volume",       "Volume",             K_RAW,   127, 100, 0xFF, PK_NOT_IN_PATCH, 0)
 
@@ -203,11 +205,18 @@ struct ParamInfo
 extern const ParamInfo kParams[NumParams];
 
 // ---------------------------------------------------------------- enumerations
-constexpr int NumCores = 56, NumFilters = 34, NumFx = 27, NumSources = 12, NumDests = 58;
+// Cores 0-55 are the Carbon8's, 56-95 the Cobalt8's 40 algorithms (Contour = Param A, plus Param B).
+// Filters 0-33 are the Carbon8's, 34-37 the Cobalt8's Reso LP / Balanced LP / Balanced HP / Balanced Phase.
+// Destinations 0-57 are the Carbon8's, 58 = none, 61/62 = Osc1/2 Param B (59/60 unused), as in the
+// Carbon+Cobalt patch layout ("Iron") so Cobalt8 patches convert without losing their Param B routings.
+constexpr int NumCores = 96, NumCarbonCores = 56, NumFilters = 38, NumFx = 27, NumSources = 12, NumDests = 63;
 constexpr int SRC_NONE = 12, DST_NONE = 58;
+constexpr int MODEL_CARBON = 0x1D, MODEL_COBALT = 0x19;
+inline bool isDest (int d) { return d >= 0 && d < NumDests && d != DST_NONE && d != 59 && d != 60; }
 
 extern const char* const kCoreNames[NumCores];
 extern const char* const kContourNames[NumCores];
+extern const char* const kParamBNames[NumCores];   // empty for Carbon cores
 extern const char* const kFilterNames[NumFilters];
 extern const char* const kXCoreNames[6];
 extern const char* const kVoiceModeNames[7];
@@ -240,6 +249,7 @@ enum Dest : int
     D_FX1_A, D_FX1_B, D_FX1_C, D_FX1_D, D_FX1_E, D_FX1_F,
     D_FX2_A, D_FX2_B, D_FX2_C, D_FX2_D, D_FX2_E, D_FX2_F,
     D_FX3_A, D_FX3_B, D_FX3_C, D_FX3_D, D_FX3_E, D_FX3_F,
+    D_NONE, D_RES59, D_RES60, D_PARAMB1, D_PARAMB2,
 };
 
 enum Source : int { S_LFO1, S_LFO2, S_LFO3, S_MEG, S_NOTE, S_VELO, S_EXPR, S_AFTT, S_XP, S_XM, S_YP, S_YM };
@@ -248,7 +258,9 @@ enum Source : int { S_LFO1, S_LFO2, S_LFO3, S_MEG, S_NOTE, S_VELO, S_EXPR, S_AFT
 void formatParam (int p, int value, char* out, int outLen);
 
 // patch record <-> parameter values
-void paramsFromPatch (const uint8_t rec[128], int* values);
+// model: the dump's model byte (0x1D Carbon8, 0x19 Cobalt8: converted)
+void paramsFromPatch (const uint8_t rec[128], int* values, int model = MODEL_CARBON);
+void convertCobalt (const uint8_t in[128], uint8_t out[128]);
 void patchFromParams (const int* values, uint8_t rec[128]);
 int  paramForCC (int cc);   // -1 if none
 } // namespace co2

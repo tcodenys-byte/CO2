@@ -181,6 +181,7 @@ void Co2Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
             {
                 const juce::SpinLock::ScopedLockType sx (sysexLock);
                 pendingSysex.assign (d + 7, d + 7 + 128);
+                pendingModel = d[3];
                 triggerAsyncUpdate();
             }
             continue;
@@ -247,11 +248,13 @@ void Co2Processor::handleAsyncUpdate()
                 prm->setValueNotifyingHost (prm->convertTo0to1 ((float) ccValue[(size_t) i]));
     }
     std::vector<uint8_t> sx;
+    int model = MODEL_CARBON;
     {
         const juce::SpinLock::ScopedLockType sl (sysexLock);
         sx.swap (pendingSysex);
+        model = pendingModel;
     }
-    if (sx.size() == 128) applyPatchRecord (sx.data(), "SysEx");
+    if (sx.size() == 128) applyPatchRecord (sx.data(), "SysEx", model);
 }
 
 // ================================================================ patches
@@ -264,11 +267,11 @@ void Co2Processor::initPatch()
     if (onPatchChanged) onPatchChanged();
 }
 
-void Co2Processor::applyPatchRecord (const uint8_t rec[128], const juce::String& name)
+void Co2Processor::applyPatchRecord (const uint8_t rec[128], const juce::String& name, int model)
 {
     int v[NumParams];
     for (int p = 0; p < NumParams; ++p) v[p] = getValue (p);
-    paramsFromPatch (rec, v);
+    paramsFromPatch (rec, v, model);
     for (int p = 0; p < NumParams; ++p)
         if (kParams[p].pack != PK_NOT_IN_PATCH) setValue (p, v[p]);
     currentPresetName = name;
@@ -301,11 +304,8 @@ bool Co2Processor::loadSyxFile (const juce::File& f)
     size_t at = 0;
     if (! findPatchDump (mb, at)) return false;
     const auto* d = static_cast<const uint8_t*> (mb.getData()) + at;
-    if (d[4] != 0x1D)
-    {
-        DBG ("CO2: patch dump is not from a Carbon8 (model byte " << (int) d[4] << "); loading it anyway");
-    }
-    applyPatchRecord (d + 8, cleanPatchName (f.getFileNameWithoutExtension()));
+
+    applyPatchRecord (d + 8, cleanPatchName (f.getFileNameWithoutExtension()), d[4]);
     return true;
 }
 
@@ -494,7 +494,7 @@ bool Co2Processor::loadSyxDump (const juce::File& f, int dump, const juce::Strin
         if (! findPatchDump (mb, at, from)) return false;
         from = at + 137;
     }
-    applyPatchRecord (static_cast<const uint8_t*> (mb.getData()) + at + 8, name);
+    applyPatchRecord (static_cast<const uint8_t*> (mb.getData()) + at + 8, name, static_cast<const uint8_t*> (mb.getData())[at + 4]);
     return true;
 }
 

@@ -61,6 +61,7 @@ void Engine::prepare (double hostRate, int maxBlock)
     for (auto& v : voices)
     {
         v.filt.fs = (float) fs2;
+        v.osc[0].invFs = v.osc[1].invFs = (float) (1.0 / fs2);
         for (auto* s : { &v.sCont1, &v.sCont2, &v.sLev1, &v.sLev2, &v.sXmod, &v.sWarp, &v.sReso })
             s->setTime (0.004f, (float) fs2);
         v.sCut.setTime (0.002f, (float) fs2);
@@ -553,7 +554,7 @@ void Engine::computeGlobalMods (float* gm)
     for (int s = 0; s < 8; ++s)
     {
         const int so = pvA (P_S1_SRC + s * 3), d = pvA (P_S1_DST + s * 3);
-        if (so >= NumSources || d >= NumDests) continue;
+        if (so >= NumSources || ! isDest (d)) continue;
         gm[d] += src[so] * depthCurve (pvA (P_S1_DEP + s * 3));
     }
 }
@@ -586,7 +587,7 @@ void Engine::computeVoiceMods (Voice& v)
     for (int s = 0; s < 8; ++s)
     {
         const int so = pvA (P_S1_SRC + s * 3), d = pvA (P_S1_DST + s * 3);
-        if (so >= NumSources || d >= NumDests) continue;
+        if (so >= NumSources || ! isDest (d)) continue;
         v.mod[d] += src[so] * depthCurve (pvA (P_S1_DEP + s * 3));
     }
 }
@@ -631,6 +632,8 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const float* gm)
     const float t2 = (float) kTuneSemis[pvA (P_OSC2_TUNE)] + bi (pvA (P_OSC2_FINE)) + m[D_PITCH2] * 24.0f;
     const float c1 = clamp01 (uni (pvA (P_CONTOUR1)) + m[D_CONTOUR1]);
     const float c2b = clamp01 (uni (pvA (P_CONTOUR2)) + m[D_CONTOUR2]);
+    const float pb1 = clamp01 (uni (pvA (P_PARAMB1)) + m[D_PARAMB1]);
+    const float pb2 = clamp01 (uni (pvA (P_PARAMB2)) + m[D_PARAMB2]);
     const float lv1 = clamp01 (uni (pvA (P_LEVEL1)) + m[D_LEVEL1]);
     const float lv2 = clamp01 (uni (pvA (P_LEVEL2)) + m[D_LEVEL2]);
     const float xm = clamp01 (uni (pvA (P_XMOD)) + m[D_XMOD]);
@@ -640,7 +643,8 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const float* gm)
     const float fegAmt = clampf (keyAmount (pvA (P_FEG_AMT)) * (63.0f / 63.75f) + m[D_FEG_AMT], -1.0f, 1.0f);
     const float aegAmt = clamp01 (uni (pvA (P_AEG_AMT)) + m[D_AEG_AMT]);
     const float kt = keyAmount (pvA (P_NOTE_CUTOFF));
-    const bool bipolarScale = pvA (P_CUT_SCALING) != 0;
+    const bool bipolarScale = pvA (P_CUT_SCALING) == 1;
+    const bool legacyScale = pvA (P_CUT_SCALING) == 2;
     const float aftCut = (2.0f * uni (pvA (P_AFT_CUTOFF)) - 1.0f) * aftt;
     const float veloAeg = uni (pvA (P_VELO_AEG));
     const float velGain = 1.0f - veloAeg + veloAeg * v.velocity;
@@ -683,17 +687,27 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const float* gm)
             v.xc.sub += rootDt; v.xc.sub -= std::floor (v.xc.sub);
             cc2 = clamp01 (cc2 + sineFast (v.xc.sub) * xx);
         }
-        const float o1 = v.osc[0].process (dt1, cc1);
-        const float o2 = v.osc[1].process (dt2, cc2);
+        const float o1 = v.osc[0].process (dt1, cc1, pb1);
+        const float o2 = v.osc[1].process (dt2, cc2, pb2);
         const float mix = v.xc.combine (xcore, o1, o2, xx, g1, g2, rootDt);
 
         const float feg = v.eg[0].process (ft, fa, fd, fs_, fr, inv2);
         const float aeg = v.eg[1].process (at, aa, ad, as, ar, inv2);
         v.eg[2].process (mt, ma, md, ms, mr, inv2);
 
-        float semi = clampf (cutN + feg * fegAmt + aftCut, -0.5f, 1.5f) * 135.504f + v.vintCut;
-        semi += kt * (v.pitch + octave - (bipolarScale ? 67.181f : 0.0f));
-        const float hz = 8.1758f * std::exp2 (std::min (semi, 140.0f) * (1.0f / 12.0f));
+        float hz;
+        if (legacyScale)
+        {
+            // Cobalt8 "Legacy" law: 20 kHz * y^3, key tracking added to the coefficient (~ k * note frequency)
+            const float y = clamp01 (cutN + feg * fegAmt + aftCut);
+            hz = 20000.0f * y * y * y * std::exp2 (v.vintCut * (1.0f / 12.0f)) + kt * noteHz (v.pitch + octave);
+        }
+        else
+        {
+            float semi = clampf (cutN + feg * fegAmt + aftCut, -0.5f, 1.5f) * 135.504f + v.vintCut;
+            semi += kt * (v.pitch + octave - (bipolarScale ? 67.181f : 0.0f));
+            hz = 8.1758f * std::exp2 (std::min (semi, 140.0f) * (1.0f / 12.0f));
+        }
         float y = v.filt.process (mix, v.sCut.process (hz), v.sReso.process (reso), v.sWarp.process (warp));
         y = v.dc.process (y);
         const float amp = v.sAmp.process (aeg * ampGain);
