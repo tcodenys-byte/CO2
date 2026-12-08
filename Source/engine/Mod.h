@@ -109,10 +109,12 @@ struct Lfo
 };
 
 // ---------------------------------------------------------------- envelopes
+// Stage time: 12 s x (v/127)^3.5, fitted to two hardware recordings (Attack 70 = ~1.5 s on Despair Strings,
+// Decay 36 = ~0.13 s on Squarized Arp); Long types double it.
 inline float egSeconds (float v01, bool longType)
 {
     const float v = clamp01 (v01);
-    return (0.0006f + 5.0f * v * v * v) * (longType ? 2.0f : 1.0f);
+    return (0.0006f + 12.0f * v * v * v * std::sqrt (v)) * (longType ? 2.0f : 1.0f);
 }
 
 struct Env
@@ -149,8 +151,8 @@ struct Env
         }
     }
 
-    // a/d/r 0..1 (times), s 0..1 level; dt in seconds
-    float process (int type, float a, float d, float s, float r, float dt)
+    // a/d/r 0..1 (times), s 0..1 level; dt in seconds; drSpeed speeds up decay and release
+    float process (int type, float a, float d, float s, float r, float dt, float drSpeed = 1.0f)
     {
         const bool lng = type >= 4;
         switch (stage)
@@ -162,15 +164,15 @@ struct Env
                 else level = start + (1.0f - start) * curve (type, x, true);
                 break;
             case Decay:
-                x += dt / egSeconds (d, lng);
+                x += dt * drSpeed / egSeconds (d, lng);
                 if (x >= 1.0f) { level = s; stage = Sustain; }
                 else level = start + (s - start) * curve (type, x, false);
                 break;
             case Sustain: level += (s - level) * 0.01f; break;
             case Release:
             {
-                const float rs = std::min (egSeconds (r, lng), lng ? 10.0f : 5.0f);
-                x += dt / rs;
+                const float rs = std::min (egSeconds (r, lng), lng ? 20.0f : 10.0f);
+                x += dt * drSpeed / rs;
                 if (x >= 1.0f) { level = 0.0f; stage = Idle; }
                 else level = start * (1.0f - curve (type, x, false));
                 break;

@@ -14,6 +14,8 @@ namespace co2
 namespace
 {
 // (u, y1, y2, y3, y4) per L mode (types 8..32)
+// Rows follow from products of the one-pole stages G: LP_n = G^n, HP_n = (1 - G)^n, notch N = 1 - 2G + 2G^2
+// (zero at the cutoff), so "BP a/b" = HP_a x LP_b and "X+Notch" = X x N, all at unity gain.
 const float kLMix[25][5] = {
     { 0, 0, 0, 0, 1 },        // 24 LP
     { 0, 0, 0, 1, 0 },        // 18 LP
@@ -23,23 +25,23 @@ const float kLMix[25][5] = {
     { 1, -3, 3, -1, 0 },      // 18 HP
     { 1, -2, 1, 0, 0 },       // 12 HP
     { 1, -1, 0, 0, 0 },       // 6 HP
-    { 0, 0, 4, -8, 4 },       // BP 12/12
-    { 0, 2, -2, 0, 0 },       // BP 6/6
-    { 0, 0, 3, -3, 0 },       // BP 6/12
-    { 0, 2, -4, 2, 0 },       // BP 12/6
-    { 0, 0, 0, 2.5f, -2.5f }, // BP 6/18
-    { 0, 2.5f, -7.5f, 7.5f, -2.5f }, // BP 18/6
-    { 1, -2, 2, 0, 0 },       // Notch
-    { 1, -4, 6, -4, 2 },      // Notch Alt
-    { 0, 1, -2, 2, 0 },       // LP + Notch
-    { 0, 0, 1, -2, 2 },       // LP + Notch Alt
-    { 0, 1, -1.5f, 2, 0 },    // LP + Notch + Res
-    { 0, 1, -3, 4, -2 },      // BP + Notch
-    { 0, 1, -2.5f, 4, -2 },   // BP + Notch + Res
-    { 1, -4, 8, -8, 4 },      // Phaser Ladder
-    { 1, -3, 4, -2, 0 },      // HP + Notch
-    { 1, -3, 4.5f, -2, 0 },   // HP + Notch + Res
-    { 0.5f, 0, 1, -2, 1 },    // Peaking
+    { 0, 0, 1, -2, 1 },       // BP 12/12  = HP2 LP2
+    { 0, 1, -1, 0, 0 },       // BP 6/6    = HP1 LP1
+    { 0, 0, 1, -1, 0 },       // BP 6/12   = HP1 LP2
+    { 0, 1, -2, 1, 0 },       // BP 12/6   = HP2 LP1
+    { 0, 0, 0, 1, -1 },       // BP 6/18   = HP1 LP3
+    { 0, 1, -3, 3, -1 },      // BP 18/6   = HP3 LP1
+    { 1, -2, 2, 0, 0 },       // Notch     = N
+    { 1, -4, 8, -8, 4 },      // Notch Alt = N^2 (deeper, wider)
+    { 0, 1, -2, 2, 0 },       // LP+Notch  = LP1 N
+    { 0, 0, 1, -2, 2 },       // LP+Notch Alt = LP2 N
+    { 0, 1, -2, 2, 0 },       // LP+Notch+Res = LP1 N
+    { 0, 1, -3, 4, -2 },      // BP+Notch  = HP1 LP1 N
+    { 0, 1, -3, 4, -2 },      // BP+Notch+Res
+    { 1, -4, 8, -8, 4 },      // Phaser Ladder (the Adj Phaser row at Warp 0)
+    { 1, -3, 4, -2, 0 },      // HP+Notch  = HP1 N
+    { 1, -3, 4, -2, 0 },      // HP+Notch+Res
+    { 1, 0, 1, -2, 1 },       // Peaking   = input + BP 12/12
 };
 
 // (LP_A, BP_A, HP_A, LP_B, BP_B, HP_B) per Dual type
@@ -100,7 +102,9 @@ float Filter::process (float x, float hz, float r, float w)
     float* st = z;
     for (int i = 0; i < 4; ++i)
     {
-        const float vv = (v - st[i]) * G;
+        // stages saturate (soft, about +-2): this is where Warp's drive turns into harmonics
+        const float sv = i == 0 ? 2.0f * softclip (v * 0.5f) : v;
+        const float vv = (sv - st[i]) * G;
         y[i] = vv + st[i];
         st[i] = y[i] + vv;
         v = y[i];

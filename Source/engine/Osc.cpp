@@ -111,9 +111,10 @@ float Osc::process (float dt, float c, float b)
         }
         case F_PINCH:
         {
-            const float k = 1.0f + c * 12.0f;
-            const float q = p < 0.5f ? 0.5f * std::pow (2.0f * p, k) : 1.0f - 0.5f * std::pow (2.0f * (1.0f - p), k);
-            y = T.read (w, std::max (0, lvl - (int) (c * 3.0f)), q);
+            // the cycle is squeezed towards its centre, up to 4x: the table's spectrum moves up like a formant
+            const float k = 1.0f + c * 3.0f;
+            const float q = clamp01 (0.5f + (p - 0.5f) * k);
+            y = T.read (w, std::max (0, lvl - (int) (c * 2.0f)), q);
             break;
         }
         case F_SQUASH:
