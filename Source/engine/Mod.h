@@ -7,11 +7,12 @@ namespace co2
 {
 // LFO rate (free running): Carbon8 law 0.0001 + 18 (Rate/127)^3 Hz
 inline float lfoHz (float rate01) { const float r = clamp01 (rate01); return 0.0001f + 18.0f * r * r * r; }
-// synced rate: beats per cycle
+// synced rate: 20 divisions over the Rate range, 4 bars at 0 ... 1/64 from 114 (as the Carbon8 panel names them)
 inline float lfoSyncBeats (float rate01)
 {
-    static const float b[16] = { 32, 16, 8, 6, 4, 3, 2, 1.5f, 1, 0.75f, 0.5f, 0.375f, 1.0f / 3.0f, 0.25f, 1.0f / 6.0f, 0.125f };
-    return b[std::min (15, (int) (clamp01 (rate01) * 15.999f))];
+    static const float b[20] = { 16, 8, 4, 3, 2, 4.0f / 3.0f, 1.5f, 1, 2.0f / 3.0f, 0.75f, 0.5f, 1.0f / 3.0f,
+                                 0.375f, 0.25f, 1.0f / 6.0f, 0.1875f, 0.125f, 1.0f / 12.0f, 0.09375f, 0.0625f };
+    return b[std::min (19, (int) (clamp01 (rate01) * 127.0f + 0.5f) / 6)];
 }
 
 struct Lfo

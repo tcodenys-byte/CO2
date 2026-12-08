@@ -52,6 +52,7 @@ std::vector<Harm> harmonicsFor (int w)
                 break;
             }
             case W_WT4:  a = 1.0f / std::pow ((float) n, 0.75f); ph = r.unit(); break;
+            case W_RAND: a = (0.4f + 0.6f * r.unit()) / std::sqrt ((float) n); ph = r.unit(); break;
             default: break;
         }
         hs[(size_t) n] = { a, ph };

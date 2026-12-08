@@ -223,7 +223,8 @@ void FxSlot::process (int type, const float p[6], float amount, int delayMode, b
                 float l = holdL, r = holdR;
                 const float ql = std::round (l * steps) / steps, qr = std::round (r * steps) / steps;
                 l = lerp (l, ql, bcAmt); r = lerp (r, qr, bcAmt);
-                l += noise * rng.bip(); r += noise * rng.bip();
+                env += 0.001f * (std::max (std::abs (L[i]), std::abs (R[i])) - env);   // noise follows the signal
+                l += noise * env * 8.0f * rng.bip(); r += noise * env * 8.0f * rng.bip();
                 L[i] = lerp (L[i], l, amt);
                 R[i] = lerp (R[i], r, amt);
             }

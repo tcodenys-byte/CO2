@@ -83,8 +83,8 @@ struct Halfband
 };
 
 // ---------------------------------------------------------------- band-limited single-cycle tables
-// 0 sine, 1 triangle, 2 saw, 3 square, 4..7 WT1..WT4
-enum Wave { W_SINE, W_TRI, W_SAW, W_SQR, W_WT1, W_WT2, W_WT3, W_WT4, NumWaves };
+// 0 sine, 1 triangle, 2 saw, 3 square, 4..7 WT1..WT4, 8 random (a fixed random cycle, as Carbon's wave 4)
+enum Wave { W_SINE, W_TRI, W_SAW, W_SQR, W_WT1, W_WT2, W_WT3, W_WT4, W_RAND, NumWaves };
 
 struct WaveTables
 {

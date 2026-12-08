@@ -99,7 +99,7 @@ enum Pack : uint8_t
     X(ARP_ON,       "arp_on",       "Arp",                K_SWITCH,  1, 0,   0x2C, PK_BOOL127, 0) \
     X(ARP_OCT,      "arp_oct",      "Arp Octaves",        K_ENUM,    3, 0,   0x2D, PK_BYTE, 0) \
     X(ARP_DIR,      "arp_dir",      "Arp Direction",      K_ENUM,   14, 0,   0x2E, PK_BYTE, 0) \
-    X(ARP_DIV,      "arp_div",      "Arp Division",       K_ENUM,   15, 9,   0x2F, PK_BYTE, 0) \
+    X(ARP_DIV,      "arp_div",      "Arp Division",       K_ENUM,   15, 2,   0x2F, PK_BYTE, 0) \
     X(ARP_SWING,    "arp_swing",    "Swing",              K_BI,    127, 63,  0x30, PK_BYTE, 0) \
     X(CORE1,        "core1",        "Osc1 Core",          K_ENUM,   55, 0,   0x31, PK_BYTE, 0) \
     X(CORE2,        "core2",        "Osc2 Core",          K_ENUM,   55, 0,   0x32, PK_BYTE, 0) \

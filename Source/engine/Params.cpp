@@ -76,8 +76,8 @@ const char* const kArpDirNames[15] = {
     "Converge", "Diverge", "Pinky Up", "Thumb Up", "Up 2", "Down 2", "Chord",
 };
 const char* const kArpDivNames[16] = {
-    "1/1", "1/2", "1/4.", "1/4", "1/4T", "1/8.", "1/8", "1/8T",
-    "1/16.", "1/16", "1/16T", "1/32.", "1/32", "1/32T", "1/64", "1/64T",
+    "1/4", "1/8", "1/16", "1/32", "1/64", "1/4T", "1/8T", "1/16T", "1/32T",
+    "1/4.", "1/8.", "1/16.", "1/2", "1/1", "1/2T", "1/2.",
 };
 const char* const kFxNames[NumFx] = {
     "Off", "Chorus", "Chorus V2", "Phaser", "Phaser V2", "Flanger +", "Flanger -", "Unisoniser",

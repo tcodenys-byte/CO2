@@ -14,7 +14,7 @@ enum Family { F_HSYNC, F_FOLD, F_PWM, F_WINSYNC, F_PINCH, F_SQUASH, F_SCRUNCH, F
 struct CoreDef { uint8_t family, wave, variant; };
 
 const CoreDef kCores[56] = {
-    { F_HSYNC, W_SAW, 0 }, { F_HSYNC, W_SQR, 0 }, { F_HSYNC, W_TRI, 0 }, { F_HSYNC, W_SINE, 1 },
+    { F_HSYNC, W_SAW, 0 }, { F_HSYNC, W_SQR, 0 }, { F_HSYNC, W_TRI, 0 }, { F_HSYNC, W_RAND, 0 },
     { F_FOLD, W_TRI, 0 }, { F_FOLD, W_TRI, 1 }, { F_FOLD, W_SAW, 1 }, { F_FOLD, W_TRI, 2 },
     { F_PWM, W_SAW, 0 },
     { F_WINSYNC, W_SINE, 0 }, { F_WINSYNC, W_WT1, 0 }, { F_WINSYNC, W_WT2, 0 }, { F_WINSYNC, W_WT3, 0 },
@@ -34,9 +34,8 @@ const CoreDef kCores[56] = {
 
 inline float triFold (float x)
 {
-    // triangle wavefolder: maps any x back into -1..1
-    const float t = frac ((x + 1.0f) * 0.25f);
-    return 4.0f * std::abs (t - 0.5f) - 1.0f;
+    // Carbon8's folder: |x - 3 - 4 floor((x - 1) / 4)| - 1
+    return std::abs (x - 3.0f - 4.0f * std::floor ((x - 1.0f) * 0.25f)) - 1.0f;
 }
 
 inline float quant (float x, float steps) { return std::round (x * steps) / steps; }
@@ -89,7 +88,7 @@ float Osc::process (float dt, float c)
         {
             float x = d.variant == 2 ? 0.5f * (T.read (W_TRI, lvl, p) + T.read (W_SAW, lvl, p)) : T.read (w, lvl, p);
             if (d.variant >= 1) x = quant (x, 24.0f);
-            y = triFold (x * (1.0f + c * 7.0f));
+            y = triFold (x * (1.0f + c * 10.0f));   // Contour 19 = gain 2.5, as on the hardware
             if (d.variant >= 1) y = quant (y, 16.0f);
             break;
         }
@@ -174,19 +173,9 @@ float Osc::process (float dt, float c)
         }
         case F_CLKNOISE:
         {
-            // LFSR clocked at a multiple of the pitch; Contour shortens the register (more tonal)
-            const float k = 1.0f + (1.0f - c) * 31.0f;
-            heldPhase += dt * k;
-            if (heldPhase >= 1.0f)
-            {
-                heldPhase -= std::floor (heldPhase);
-                const int bits = c > 0.66f ? 7 : (c > 0.33f ? 11 : 15);
-                const uint32_t mask = (1u << bits) - 1u;
-                const uint32_t b = ((lfsr >> 0) ^ (lfsr >> 1)) & 1u;
-                lfsr = ((lfsr >> 1) | (b << (bits - 1))) & mask;
-                if (lfsr == 0) lfsr = 1;
-                held = (lfsr & 1u) ? 0.8f : -0.8f;
-            }
+            // sample-and-hold noise, a new value every 150 * Contour^3 + 1 samples (not pitched)
+            heldPhase += 1.0f;
+            if (heldPhase >= 150.0f * c * c * c + 1.0f) { heldPhase = 0.0f; held = rng.bip(); }
             y = held;
             break;
         }

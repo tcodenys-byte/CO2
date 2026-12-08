@@ -10,13 +10,26 @@ constexpr int SubBlock = 32;            // host samples per control tick
 constexpr int KEY_ARP = 300, KEY_SEQ = 400;
 const float kPans[8] = { -1.0f, 1.0f, -0.5f, 0.5f, -0.75f, 0.75f, -0.25f, 0.25f };
 
-inline float depthCurve (int v) { const float d = bi (v); return d * std::abs (d); }
+// mod slot depth: (d - 63) / 63, linear (measured on the Carbon8)
+inline float depthCurve (int v) { return clampf ((float) (v - 63) / 63.0f, -1.0f, 1.0f); }
+// LFO Depth byte: 64 = nothing, 0 and 127 full, below 64 inverted, square law
+inline float lfoDepth (int v, float mod)
+{
+    float x = (v >= 127 ? 1.0f : (float) (v - 64) / 64.0f) + mod;
+    x = clampf (x, -1.0f, 1.0f);
+    return x * std::abs (x);
+}
+// LFOs modulate one way: 0 .. depth
+inline float lfoUni (float bipolarOut) { return 0.5f * (bipolarOut + 1.0f); }
+// Note>Cutoff / bipolar bytes with a dead band at 63-64
+inline float keyAmount (int v) { return (float) (v > 63 ? v - 64 : v - 63) / 63.0f; }
 inline float noteHz (float semi) { return 440.0f * std::exp2 ((semi - 69.0f) * (1.0f / 12.0f)); }
 
 double arpDivBeats (int d)
 {
-    static const double b[16] = { 4.0, 2.0, 1.5, 1.0, 2.0 / 3.0, 0.75, 0.5, 1.0 / 3.0,
-                                  0.375, 0.25, 1.0 / 6.0, 0.1875, 0.125, 1.0 / 12.0, 0.0625, 1.0 / 24.0 };
+    // order assumed (not documented): straight 1/4..1/64, triplets, dotted, then the long values
+    static const double b[16] = { 1.0, 0.5, 0.25, 0.125, 0.0625, 2.0 / 3.0, 1.0 / 3.0, 1.0 / 6.0, 1.0 / 12.0,
+                                  1.5, 0.75, 0.375, 2.0, 4.0, 4.0 / 3.0, 3.0 };
     return b[std::clamp (d, 0, 15)];
 }
 } // namespace
@@ -234,7 +247,7 @@ void Engine::perfOff (int srcKey)
 void Engine::startVoice (Voice& v, int note, float vel, int srcKey, float detune, float pan, bool legato)
 {
     const int glide = pvA (P_GLIDE);
-    const bool glideOn = glide != 64;
+    const bool glideOn = glide < 63 || glide > 64;
     const bool wasActive = v.active && v.gate;
     float lastPitch = v.active ? v.pitch : (float) (lastKey >= 0 ? lastKey : note);
     v.note = note;
@@ -527,7 +540,7 @@ void Engine::computeGlobalMods (float* gm)
     src[S_LFO1] = lfo1v;
     src[S_LFO2] = lv->lfo2v;
     src[S_LFO3] = lv->lfo3v;
-    src[S_MEG] = lv->eg[2].level * bi (pvA (P_MEG_AMT));
+    src[S_MEG] = lv->eg[2].level * keyAmount (pvA (P_MEG_AMT));
     src[S_NOTE] = ((float) lv->note - 60.0f) / 60.0f * uni (pvA (P_DEP_NOTE));
     src[S_VELO] = lv->velocity * uni (pvA (P_DEP_VELO));
     src[S_EXPR] = expr * uni (pvA (P_DEP_EXPR));
@@ -564,10 +577,10 @@ void Engine::computeVoiceMods (Voice& v)
     src[S_YM] = std::max (0.0f, -joyY) * uni (pvA (P_DEP_YM));
 
     // MEG Amount (and its own modulation) scales the MEG source
-    float megAmt = bi (pvA (P_MEG_AMT));
+    float megAmt = keyAmount (pvA (P_MEG_AMT));
     for (int s = 0; s < 8; ++s)
         if (pvA (P_S1_DST + s * 3) == D_MEG_AMT && pvA (P_S1_SRC + s * 3) < NumSources && pvA (P_S1_SRC + s * 3) != S_MEG)
-            megAmt += src[pvA (P_S1_SRC + s * 3)] * depthCurve (pvA (P_S1_DEP + s * 3)) * 2.0f;
+            megAmt += src[pvA (P_S1_SRC + s * 3)] * depthCurve (pvA (P_S1_DEP + s * 3));
     src[S_MEG] *= clampf (megAmt, -1.0f, 1.0f);
 
     for (int s = 0; s < 8; ++s)
@@ -594,12 +607,12 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const float* gm)
     };
     v.lfo2v = v.lfo2.tick (lfoCycles (P_LFO2_RATE, P_LFO2_SYNC, m[D_LFO2_RATE]),
                            (float) pvA (P_LFO2_SHAPE) + m[D_LFO2_SHAPE] * 14.0f,
-                           bi (pvA (P_LFO2_TRANS)) + m[D_LFO2_TRANS] * 2.0f, pvA (P_LFO2_MODE))
-              * clamp01 (uni (pvA (P_LFO2_DEPTH)) + m[D_LFO2_DEPTH]);
+                           bi (pvA (P_LFO2_TRANS)) + m[D_LFO2_TRANS] * 2.0f, pvA (P_LFO2_MODE));
+    v.lfo2v = lfoUni (v.lfo2v) * lfoDepth (pvA (P_LFO2_DEPTH), m[D_LFO2_DEPTH]);
     v.lfo3v = v.lfo3.tick (lfoCycles (P_LFO3_RATE, P_LFO3_SYNC, m[D_LFO3_RATE]),
                            (float) pvA (P_LFO3_SHAPE) + m[D_LFO3_SHAPE] * 14.0f,
-                           bi (pvA (P_LFO3_TRANS)) + m[D_LFO3_TRANS] * 2.0f, pvA (P_LFO3_MODE))
-              * clamp01 (uni (pvA (P_LFO3_DEPTH)) + m[D_LFO3_DEPTH]);
+                           bi (pvA (P_LFO3_TRANS)) + m[D_LFO3_TRANS] * 2.0f, pvA (P_LFO3_MODE));
+    v.lfo3v = lfoUni (v.lfo3v) * lfoDepth (pvA (P_LFO3_DEPTH), m[D_LFO3_DEPTH]);
 
     // ---- drift wander
     const float drift = uni (pvA (P_DRIFT));
@@ -624,11 +637,11 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const float* gm)
     const float cutN = uni (pvA (P_CUTOFF)) + m[D_CUTOFF];
     const float reso = clamp01 (uni (pvA (P_RESO)) + m[D_RESO]);
     const float warp = clamp01 (uni (pvA (P_WARP)) + m[D_WARP]);
-    const float fegAmt = clampf (bi (pvA (P_FEG_AMT)) + m[D_FEG_AMT] * 2.0f, -1.0f, 1.0f);
+    const float fegAmt = clampf (keyAmount (pvA (P_FEG_AMT)) * (63.0f / 63.75f) + m[D_FEG_AMT], -1.0f, 1.0f);
     const float aegAmt = clamp01 (uni (pvA (P_AEG_AMT)) + m[D_AEG_AMT]);
-    const float kt = bi (pvA (P_NOTE_CUTOFF));
+    const float kt = keyAmount (pvA (P_NOTE_CUTOFF));
     const bool bipolarScale = pvA (P_CUT_SCALING) != 0;
-    const float aftCut = bi (pvA (P_AFT_CUTOFF)) * aftt * 0.5f;
+    const float aftCut = (2.0f * uni (pvA (P_AFT_CUTOFF)) - 1.0f) * aftt;
     const float veloAeg = uni (pvA (P_VELO_AEG));
     const float velGain = 1.0f - veloAeg + veloAeg * v.velocity;
     const float ampGain = aegAmt * aegAmt * velGain / std::sqrt ((float) stackSize());
@@ -644,9 +657,9 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const float* gm)
 
     // glide
     const int gl = pvA (P_GLIDE);
-    const float glideAmt = clamp01 ((float) std::abs (gl - 64) / 63.0f + m[D_GLIDE]);
+    const float glideAmt = clamp01 ((gl >= 63 && gl <= 64 ? 0.0f : (float) std::abs (gl - 64) / 63.0f) + m[D_GLIDE]);
     const float glideSec = glideAmt * glideAmt * 3.0f;
-    const float glideCoef = (gl == 64 && m[D_GLIDE] <= 0.0f) || glideSec < 0.0005f ? 1.0f
+    const float glideCoef = glideSec < 0.0005f ? 1.0f
                           : 1.0f - std::exp (-inv2 / glideSec);
 
     const float baseOffset = octave + bendSemis + globPitch + v.detune + v.driftNote + v.driftWalk + v.vintPitch;
@@ -713,10 +726,10 @@ void Engine::process (float* outL, float* outR, int n)
         {
             const float r = clamp01 (uni (pvA (P_LFO1_RATE)) + gm[D_LFO1_RATE]);
             const float hz = pvA (P_LFO1_SYNC) ? (float) bps / lfoSyncBeats (r) : lfoHz (r);
-            const float depth = clamp01 (uni (pvA (P_LFO1_DEPTH)) + gm[D_LFO1_DEPTH]
-                                         + std::max (joyYp, std::max (0.0f, joyY)) * uni (pvA (P_YP_LFO1)));
-            lfo1v = lfo1.tick (hz * (float) ns / (float) hostFs, (float) pvA (P_LFO1_SHAPE) + gm[D_LFO1_SHAPE] * 14.0f,
-                               bi (pvA (P_LFO1_TRANS)) + gm[D_LFO1_TRANS] * 2.0f, pvA (P_LFO1_MODE)) * depth;
+            const float depth = lfoDepth (pvA (P_LFO1_DEPTH), gm[D_LFO1_DEPTH]
+                                          + std::max (joyYp, std::max (0.0f, joyY)) * uni (pvA (P_YP_LFO1)));
+            lfo1v = lfoUni (lfo1.tick (hz * (float) ns / (float) hostFs, (float) pvA (P_LFO1_SHAPE) + gm[D_LFO1_SHAPE] * 14.0f,
+                                       bi (pvA (P_LFO1_TRANS)) + gm[D_LFO1_TRANS] * 2.0f, pvA (P_LFO1_MODE))) * depth;
         }
 
         // voices at 2x
@@ -736,7 +749,7 @@ void Engine::process (float* outL, float* outR, int n)
         ui.activeVoices.store (act);
 
         const float outLevel = uni (pvA (P_OUT_LEVEL));
-        const float gain = 0.42f * outLevel * outLevel * std::pow (10.0f, ((float) pvA (P_PATCH_GAIN) - 100.0f) / 63.0f * 12.0f / 20.0f);
+        const float gain = 0.42f * outLevel * outLevel * (float) pvA (P_PATCH_GAIN) / 100.0f;   // 0-100 transparent, above drives the limiter
         for (int i = 0; i < ns; ++i)
         {
             bufL[(size_t) (done + i)] = hbL.process (oL[2 * i], oL[2 * i + 1]) * gain;
