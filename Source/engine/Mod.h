@@ -78,18 +78,18 @@ struct Lfo
             case 7: case 10:
             {
                 const float y = 2.0f * std::pow (p, std::exp2 (t * 2.0f)) - 1.0f;
-                return shape == 7 ? y : -y;
+                return shape == 10 ? y : -y;   // Ramp< rises, Ramp> falls
             }
             case 8: case 11:
             {
                 const float m = 0.5f + 0.4f * t;
                 const float y = p < m ? -1.0f + p / m : (p - m) / (1.0f - m);
-                return shape == 8 ? y : -y;
+                return shape == 11 ? y : -y;
             }
             case 9: case 12:
             {
                 const float y = clampf ((2.0f * p - 1.0f) * (1.0f + 3.0f * at), -1.0f, 1.0f);
-                return shape == 9 ? y : -y;
+                return shape == 12 ? y : -y;
             }
             case 13:
             {

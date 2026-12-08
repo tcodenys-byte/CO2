@@ -57,6 +57,8 @@ void Engine::prepare (double hostRate, int maxBlock)
     fs2 = hostRate * 2.0;
     bufL.assign ((size_t) std::max (maxBlock, SubBlock) + 64, 0.0f);
     bufR.assign (bufL.size(), 0.0f);
+    dryL.assign (bufL.size(), 0.0f);
+    dryR.assign (bufL.size(), 0.0f);
     os.assign ((size_t) SubBlock * 4, 0.0f);
     for (auto& v : voices)
     {
@@ -667,7 +669,14 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const float* gm)
                           : 1.0f - std::exp (-inv2 / glideSec);
 
     const float baseOffset = octave + bendSemis + globPitch + v.detune + v.driftNote + v.driftWalk + v.vintPitch;
-    const float g1 = levelGain (lv1), g2 = levelGain (lv2);
+    float g1 = levelGain (lv1), g2 = levelGain (lv2);
+    if (pvA (P_MIX_MODE))
+    {
+        // Cobalt8 crossfade: o1 + m (o2 - o1), m = Mix / 127 (126 and up = 1)
+        const int mx = pvA (P_OSC_MIX);
+        const float mixv = clamp01 ((mx >= 126 ? 1.0f : (float) mx / 127.0f) + m[D_MIX]);
+        g1 *= 1.0f - mixv; g2 *= mixv;
+    }
     const float panL = std::sqrt (0.5f * (1.0f - v.pan * uni (pvA (P_WIDTH))));
     const float panR = std::sqrt (0.5f * (1.0f + v.pan * uni (pvA (P_WIDTH))));
 
@@ -762,8 +771,7 @@ void Engine::process (float* outL, float* outR, int n)
         }
         ui.activeVoices.store (act);
 
-        const float outLevel = uni (pvA (P_OUT_LEVEL));
-        const float gain = 0.42f * outLevel * outLevel * (0.5f + (float) pvA (P_PATCH_GAIN) / 200.0f);   // 100 = unity; the hardware law is not documented
+        const float gain = 0.26f * (0.5f + (float) pvA (P_PATCH_GAIN) / 200.0f);   // 100 = unity; the hardware law is not documented
         for (int i = 0; i < ns; ++i)
         {
             bufL[(size_t) (done + i)] = hbL.process (oL[2 * i], oL[2 * i + 1]) * gain;
@@ -774,7 +782,11 @@ void Engine::process (float* outL, float* outR, int n)
 
     // ---- FX (block rate parameters)
     computeGlobalMods (gm);
-    const float amount = 1.0f + gm[D_FX_AMOUNT];
+    // FX Level (+0x37): dry/wet between the FX chain's output and the pre-FX signal; FX Amount modulates it
+    const float fxLevel = clamp01 (uni (pvA (P_OUT_LEVEL)) + gm[D_FX_AMOUNT]);
+    std::copy (bufL.begin(), bufL.begin() + n, dryL.begin());
+    std::copy (bufR.begin(), bufR.begin() + n, dryR.begin());
+    const float amount = 1.0f;
     int skipNext = 0;
     for (int s = 0; s < 3; ++s)
     {
@@ -785,6 +797,12 @@ void Engine::process (float* outL, float* outR, int n)
         float p[6];
         for (int k = 0; k < 6; ++k) p[k] = clamp01 (uni (pvA (base + 1 + k)) + gm[D_FX1_A + s * 6 + k]);
         fx[s].process (type, p, amount, pvA (P_FX_MODE), pvA (P_FX_SYNC) != 0, (float) bpm(), bufL.data(), bufR.data(), n);
+    }
+
+    for (int i = 0; i < n; ++i)
+    {
+        bufL[(size_t) i] = dryL[(size_t) i] + (bufL[(size_t) i] - dryL[(size_t) i]) * fxLevel;
+        bufR[(size_t) i] = dryR[(size_t) i] + (bufR[(size_t) i] - dryR[(size_t) i]) * fxLevel;
     }
 
     const float vol = uni (pv[P_VOLUME]);

@@ -34,7 +34,7 @@ struct KnobDef { int id; float x, y, r; KnobStyle style; const char* label; cons
 
 inline const KnobDef knobs[NumKnobs] = {
     { K_VOLUME,    62,  92, 25, Ring,   "VOLUME",    "",           "PATCH GAIN" },
-    { K_LEVEL,    142,  92, 22, Ring,   "LEVEL",     "",           "" },
+    { K_LEVEL,    142,  92, 22, Ring,   "FX LEVEL",  "",           "" },
     { K_LFO_RATE, 285,  86, 22, Ring,   "RATE",      "SYNC",       "" },
     { K_LFO_DEPTH,350,  86, 22, Ring,   "DEPTH",     "",           "" },
     { K_LFO_SHAPE,285, 186, 22, Ring,   "SHAPE",     "",           "MODE" },

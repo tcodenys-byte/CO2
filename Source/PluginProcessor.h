@@ -65,7 +65,7 @@ public:
     void initPatch();
     // model: 0x1D Carbon8 (as is), 0x19 Cobalt8 (converted to CO2's Carbon+Cobalt layout)
     void applyPatchRecord (const uint8_t rec[128], const juce::String& name, int model = co2::MODEL_CARBON);
-    void makePatchRecord (uint8_t rec[128]) const;
+    int  makePatchRecord (uint8_t rec[128]) const;   // returns the model byte (Cobalt layout for Mix-mode patches)
     bool loadSyxFile (const juce::File& f);                 // first patch in the file
     bool saveSyxFile (const juce::File& f);
     int  importSyxBank (const juce::File& f, int bank);     // every patch dump in the file -> bank folder

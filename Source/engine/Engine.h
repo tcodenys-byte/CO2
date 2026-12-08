@@ -130,7 +130,7 @@ private:
     float lfo1v = 0.0f;
     Halfband hbL, hbR;
     FxSlot fx[3];
-    std::vector<float> bufL, bufR, os;
+    std::vector<float> bufL, bufR, os, dryL, dryR;
 
     // controllers
     float bend = 0, expr = 0, aftt = 0, joyX = 0, joyY = 0, joyYp = 0;

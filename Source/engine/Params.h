@@ -13,7 +13,7 @@
 //   +29 FX clock sync    +2A/+2B LFO1/2 Transform
 //   +2C Arp On +2D Arp Octave +2E Arp Direction +2F Arp Division +30 Swing
 //   +31/+32 Core1/2      +33 Filter Type    +34..36 FEG/AEG/MEG Type
-//   +37 Out Level +38 Chord Invert +39 Patch Gain  +3A FX (delay) Mode
+//   +37 FX Level (dry/wet of the FX chain) +38 Chord Invert +39 Patch Gain  +3A FX (delay) Mode
 //   +3B..41 FX1 {Type, A..F}  +42..48 FX2  +49..4F FX3
 //   +50..57 Note/Velo/AftT/Expr/X+/X-/Y+/Y- depth
 //   +58 Note>Cutoff +59 Y+>LFO1 +5A AftT>Cutoff +5B Velo>AEG +5C Arp Gate
@@ -107,7 +107,7 @@ enum Pack : uint8_t
     X(FEG_TYPE,     "feg_type",     "FEG Type",           K_ENUM,    7, 0,   0x34, PK_BYTE, 0) \
     X(AEG_TYPE,     "aeg_type",     "AEG Type",           K_ENUM,    7, 0,   0x35, PK_BYTE, 0) \
     X(MEG_TYPE,     "meg_type",     "MEG Type",           K_ENUM,    7, 0,   0x36, PK_BYTE, 0) \
-    X(OUT_LEVEL,    "out_level",    "Out Level",          K_RAW,   127, 100, 0x37, PK_BYTE, 0) \
+    X(OUT_LEVEL,    "out_level",    "FX Level",           K_RAW,   127, 127, 0x37, PK_BYTE, 0) \
     X(CHORD_INV,    "chord_inv",    "Chord Invert",       K_ENUM,   36, 0,   0x38, PK_BYTE, 0) \
     X(PATCH_GAIN,   "patch_gain",   "Patch Gain",         K_RAW,   127, 100, 0x39, PK_BYTE, 0) \
     X(FX_MODE,      "fx_mode",      "Delay Mode",         K_ENUM,    2, 0,   0x3A, PK_BYTE, 0) \
@@ -180,7 +180,9 @@ enum Pack : uint8_t
     X(S8_SRC, "s8_src", "Slot8 Source", K_ENUM, 12, 12, 0x7D, PK_NONE127, 0) \
     X(S8_DST, "s8_dst", "Slot8 Dest",   K_ENUM, 62, 58, 0x7E, PK_NONE127, 0) \
     X(S8_DEP, "s8_dep", "Slot8 Depth",  K_BI,  127, 63, 0x7F, PK_BYTE, 0) \
-    X(VOLUME,       "volume",       "Volume",             K_RAW,   127, 100, 0xFF, PK_NOT_IN_PATCH, 0)
+    X(VOLUME,       "volume",       "Volume",             K_RAW,   127, 100, 0xFF, PK_NOT_IN_PATCH, 0) \
+    X(MIX_MODE,     "mix_mode",     "Osc Mix Mode",       K_ENUM,    1, 0,   0xFE, PK_NOT_IN_PATCH, 0) \
+    X(OSC_MIX,      "osc_mix",      "Osc Mix",            K_RAW,   127, 64,  0xFE, PK_NOT_IN_PATCH, 0)
 
 enum ParamId : int
 {
@@ -209,10 +211,12 @@ extern const ParamInfo kParams[NumParams];
 // Filters 0-33 are the Carbon8's, 34-37 the Cobalt8's Reso LP / Balanced LP / Balanced HP / Balanced Phase.
 // Destinations 0-57 are the Carbon8's, 58 = none, 61/62 = Osc1/2 Param B (59/60 unused), as in the
 // Carbon+Cobalt patch layout ("Iron") so Cobalt8 patches convert without losing their Param B routings.
+// 59 = Osc Mix: Cobalt patches keep the Cobalt8's oscillator crossfade (Osc Mix Mode = Mix) instead of two Levels,
+// so modulating Mix moves both oscillators as on the hardware; such patches save back as Cobalt8 dumps.
 constexpr int NumCores = 96, NumCarbonCores = 56, NumFilters = 38, NumFx = 27, NumSources = 12, NumDests = 63;
 constexpr int SRC_NONE = 12, DST_NONE = 58;
 constexpr int MODEL_CARBON = 0x1D, MODEL_COBALT = 0x19;
-inline bool isDest (int d) { return d >= 0 && d < NumDests && d != DST_NONE && d != 59 && d != 60; }
+inline bool isDest (int d) { return d >= 0 && d < NumDests && d != DST_NONE && d != 60; }
 
 extern const char* const kCoreNames[NumCores];
 extern const char* const kContourNames[NumCores];
@@ -249,7 +253,7 @@ enum Dest : int
     D_FX1_A, D_FX1_B, D_FX1_C, D_FX1_D, D_FX1_E, D_FX1_F,
     D_FX2_A, D_FX2_B, D_FX2_C, D_FX2_D, D_FX2_E, D_FX2_F,
     D_FX3_A, D_FX3_B, D_FX3_C, D_FX3_D, D_FX3_E, D_FX3_F,
-    D_NONE, D_RES59, D_RES60, D_PARAMB1, D_PARAMB2,
+    D_NONE, D_MIX, D_RES60, D_PARAMB1, D_PARAMB2,
 };
 
 enum Source : int { S_LFO1, S_LFO2, S_LFO3, S_MEG, S_NOTE, S_VELO, S_EXPR, S_AFTT, S_XP, S_XM, S_YP, S_YM };
@@ -261,6 +265,9 @@ void formatParam (int p, int value, char* out, int outLen);
 // model: the dump's model byte (0x1D Carbon8, 0x19 Cobalt8: converted)
 void paramsFromPatch (const uint8_t rec[128], int* values, int model = MODEL_CARBON);
 void convertCobalt (const uint8_t in[128], uint8_t out[128]);
+// values -> a Cobalt8 patch record (for patches in Osc Mix Mode)
+void cobaltFromParams (const int* values, uint8_t rec[128]);
+bool isCobaltPatch (const int* values);
 void patchFromParams (const int* values, uint8_t rec[128]);
 int  paramForCC (int cc);   // -1 if none
 } // namespace co2

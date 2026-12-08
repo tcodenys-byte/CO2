@@ -33,11 +33,10 @@ JUCE 8.0.10 is fetched automatically (`-DCO2_JUCE_PATH=...` uses a local checkou
 - Click a slot to load it; hover to see its file; right-click to save the current patch there, delete it (to the recycle bin) or show its file. **IMPORT** takes single patches or whole bank dumps (every patch dump in the file goes to the selected bank, at its own slot number). **EXPORT** writes the current patch as a `.syx` that a Carbon8 (or MODALapp) accepts.
 - **Cobalt8 patches** (model byte `0x19`) load too. They are converted on the way in, following the published Cobalt-to-Carbon mapping:
   - Each oscillator algorithm becomes one of the 40 Cobalt cores (oscillator types 56–95). Contour = Param A, and PATCH + CONTOUR = Param B.
-  - Mix becomes the two Levels, with Cobalt's crossfade ratio.
+  - Mix stays a real crossfade (Osc Mix Mode = Mix, with an Osc Mix mod destination), so modulating Mix moves both oscillators as on the hardware. These patches save back out as Cobalt8 .syx.
   - The Cobalt filters Reso LP, Balanced LP, Balanced HP and Balanced Phase become types 34–37.
   - Cutoff Scaling "Legacy" keeps the Cobalt cutoff law (20 kHz·y³ plus key tracking).
   - LFO shapes, LFO modes and mod destinations are renumbered; Param B is available as a mod destination.
-  - A Mix modulation needs a free mod slot to keep its Osc 1 half.
 - Patch dumps sent to the plugin over MIDI SysEx are loaded too.
 - Two factory patches (Tektwing, Sea Of Sand) are in Bank 0. The DAW project stores the whole state (patch, sequence, chord, quick recall slots, settings).
 - **INIT** loads the init patch, **RAND** a random musical patch.
@@ -85,7 +84,7 @@ JUCE 8.0.10 is fetched automatically (`-DCO2_JUCE_PATH=...` uses a local checkou
 
 | Section | Plain | SHIFT | PATCH |
 |---|---|---|---|
-| Volume / Level | Volume, Out Level | | Patch Gain |
+| Volume / FX Level | Volume, FX Level (dry/wet of the FX chain, patch byte +0x37) | | Patch Gain |
 | LFO (LFO1 / LFO2/3 select; press LFO2/3 again for LFO3) | Rate, Depth, Shape, Transform | Rate → Sync | Shape → Mode |
 | Oscillators | Contour, Tune, Level ×2, XMod | Core, Fine, Glide, XCore, Drift | Vintage, Free Run, Width |
 | Screen | PAGE/PARAM scrolls every parameter page; PRESET/EDIT edits it (or steps presets) | | |

@@ -261,7 +261,7 @@ void Co2Processor::handleAsyncUpdate()
 void Co2Processor::initPatch()
 {
     for (int p = 0; p < NumParams; ++p)
-        if (kParams[p].pack != PK_NOT_IN_PATCH) setValue (p, kParams[p].def);
+        if (kParams[p].pack != PK_NOT_IN_PATCH || p == P_MIX_MODE || p == P_OSC_MIX) setValue (p, kParams[p].def);
     currentPresetName = "Init";
     currentSlot = -1;
     if (onPatchChanged) onPatchChanged();
@@ -273,17 +273,19 @@ void Co2Processor::applyPatchRecord (const uint8_t rec[128], const juce::String&
     for (int p = 0; p < NumParams; ++p) v[p] = getValue (p);
     paramsFromPatch (rec, v, model);
     for (int p = 0; p < NumParams; ++p)
-        if (kParams[p].pack != PK_NOT_IN_PATCH) setValue (p, v[p]);
+        if (kParams[p].pack != PK_NOT_IN_PATCH || p == P_MIX_MODE || p == P_OSC_MIX) setValue (p, v[p]);
     currentPresetName = name;
     pushCommand (Cmd_AllOff, 0);
     if (onPatchChanged) onPatchChanged();
 }
 
-void Co2Processor::makePatchRecord (uint8_t rec[128]) const
+int Co2Processor::makePatchRecord (uint8_t rec[128]) const
 {
     int v[NumParams];
     for (int p = 0; p < NumParams; ++p) v[p] = getValue (p);
+    if (isCobaltPatch (v)) { cobaltFromParams (v, rec); return MODEL_COBALT; }
     patchFromParams (v, rec);
+    return MODEL_CARBON;
 }
 
 static bool findPatchDump (const juce::MemoryBlock& mb, size_t& at, size_t from = 0)
@@ -312,9 +314,9 @@ bool Co2Processor::loadSyxFile (const juce::File& f)
 bool Co2Processor::saveSyxFile (const juce::File& f)
 {
     uint8_t rec[128];
-    makePatchRecord (rec);
+    const int model = makePatchRecord (rec);
     juce::MemoryBlock mb;
-    const uint8_t head[8] = { 0xF0, 0x00, 0x21, 0x07, 0x1D, 0x02, (uint8_t) juce::jlimit (0, 4, currentBank),
+    const uint8_t head[8] = { 0xF0, 0x00, 0x21, 0x07, (uint8_t) model, 0x02, (uint8_t) juce::jlimit (0, 4, currentBank),
                               (uint8_t) juce::jlimit (0, 99, std::max (0, currentSlot)) };
     mb.append (head, 8);
     mb.append (rec, 128);
@@ -621,12 +623,13 @@ std::unique_ptr<juce::XmlElement> Co2Processor::createStateXml()
     }
     auto* qr = root->createNewChildElement ("QuickRecall");
     for (int i = 0; i < 4; ++i)
-        if (quickRecall[(size_t) i].size() == 128)
+        if (quickRecall[(size_t) i].size() >= 128)
         {
             auto* e = qr->createNewChildElement ("Slot");
             e->setAttribute ("index", i);
             e->setAttribute ("name", quickNames[(size_t) i]);
             e->setAttribute ("data", juce::Base64::toBase64 (quickRecall[(size_t) i].data(), 128));
+            e->setAttribute ("model", quickRecall[(size_t) i].size() > 128 ? (int) quickRecall[(size_t) i][128] : MODEL_CARBON);
         }
     auto* ch = root->createNewChildElement ("Chord");
     juce::String iv;
@@ -665,6 +668,7 @@ void Co2Processor::restoreStateXml (const juce::XmlElement& xml)
             {
                 const auto* d = static_cast<const uint8_t*> (mo.getData());
                 quickRecall[(size_t) i].assign (d, d + 128);
+                quickRecall[(size_t) i].push_back ((uint8_t) e->getIntAttribute ("model", MODEL_CARBON));
                 quickNames[(size_t) i] = e->getStringAttribute ("name");
             }
         }

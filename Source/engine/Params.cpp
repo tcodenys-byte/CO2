@@ -259,7 +259,7 @@ const char* const kDestNames[NumDests + 1] = {
     "FX1 A", "FX1 B", "FX1 C", "FX1 D", "FX1 E", "FX1 F",
     "FX2 A", "FX2 B", "FX2 C", "FX2 D", "FX2 E", "FX2 F",
     "FX3 A", "FX3 B", "FX3 C", "FX3 D", "FX3 E", "FX3 F",
-    "None", "-", "-", "Osc1 Param B", "Osc2 Param B",
+    "None", "Osc Mix", "-", "Osc1 Param B", "Osc2 Param B",
 };
 const char* const kDestShort[NumDests + 1] = {
     "Osc1 Cont", "Osc2 Cont", "XMod", "Osc1 Lvl", "Osc2 Lvl", "Osc1 Pitch", "Osc2 Pitch",
@@ -273,7 +273,7 @@ const char* const kDestShort[NumDests + 1] = {
     "FX1-A", "FX1-B", "FX1-C", "FX1-D", "FX1-E", "FX1-F",
     "FX2-A", "FX2-B", "FX2-C", "FX2-D", "FX2-E", "FX2-F",
     "FX3-A", "FX3-B", "FX3-C", "FX3-D", "FX3-E", "FX3-F",
-    "-", "-", "-", "Osc1 B", "Osc2 B",
+    "-", "Mix", "-", "Osc1 B", "Osc2 B",
 };
 const char* const kChordInvNames[6] = { "Oct 1:n", "Oct 2:n", "Even 1:n", "Odd 1:n", "Shuffle 1", "Shuffle n" };
 const char* const kDelayModeNames[3] = { "Colour", "Clean", "Long" };
@@ -306,6 +306,7 @@ void formatParam (int p, int v, char* out, int n)
         case P_ARP_OCT: std::snprintf (out, (size_t) n, "%d Oct", v + 1); return;
         case P_FX1_TYPE: case P_FX2_TYPE: case P_FX3_TYPE: pr (kFxNames[std::clamp (v, 0, NumFx - 1)]); return;
         case P_FX_MODE: pr (kDelayModeNames[std::clamp (v, 0, 2)]); return;
+        case P_MIX_MODE: pr (v ? "Mix (Cobalt)" : "Levels"); return;
         case P_CUT_SCALING: pr (v == 2 ? "Legacy" : v ? "Bipolar" : "Relative"); return;
         case P_OCTAVE: std::snprintf (out, (size_t) n, "%+d", v - 3); return;
         case P_CHORD_INV:
@@ -342,6 +343,8 @@ void paramsFromPatch (const uint8_t recIn[128], int* values, int model)
     uint8_t conv[128];
     const uint8_t* rec = recIn;
     if (model == MODEL_COBALT) { convertCobalt (recIn, conv); rec = conv; }
+    values[P_MIX_MODE] = model == MODEL_COBALT ? 1 : 0;
+    values[P_OSC_MIX] = model == MODEL_COBALT ? (recIn[0x08] & 0x7F) : 64;
     for (int p = 0; p < NumParams; ++p)
     {
         const auto& d = kParams[p];
@@ -419,12 +422,7 @@ void convertCobalt (const uint8_t in[128], uint8_t r[128])
     r[0x32] = (uint8_t) (NumCarbonCores + std::min<int> (in[0x32], 39));
     r[0x66] = in[0x09] & 0x7F;
     r[0x67] = in[0x0A] & 0x7F;
-    const int mix = in[0x08] & 0x7F;
-    const float m = mix >= 126 ? 1.0f : (float) mix / 127.0f;
-    // Cobalt crossfades o1 + m (o2 - o1): keep its ratio, the louder oscillator at full level
-    const float top = std::max (m, 1.0f - m);
-    r[0x09] = (uint8_t) levelFor ((1.0f - m) / top);
-    r[0x0A] = (uint8_t) levelFor (m / top);
+    r[0x09] = r[0x0A] = 127;   // the crossfade (Osc Mix) does the balancing
     r[0x08] = 0;
     r[0x65] = 0;
     const int ft = in[0x33];
@@ -442,24 +440,63 @@ void convertCobalt (const uint8_t in[128], uint8_t r[128])
     // mod matrix
     struct Slot { int s, d, dep; } slots[8];
     for (int i = 0; i < 8; ++i) slots[i] = { in[0x68 + i * 3], in[0x69 + i * 3], in[0x6A + i * 3] };
-    std::vector<Slot> extra;
     for (auto& sl : slots)
     {
         if (sl.s == 127 || sl.d == 127) { sl.s = sl.d = 127; continue; }
-        if (sl.d == 2) { extra.push_back ({ sl.s, D_LEVEL1, 126 - sl.dep }); sl.d = D_LEVEL2; }   // Mix
+        if (sl.d == 2) sl.d = D_MIX;
         else if (sl.d == 3) sl.d = D_PARAMB1;
         else if (sl.d == 4) sl.d = D_PARAMB2;
         else if (sl.d >= 16 && sl.d <= 54) sl.d += 3;
         else if (sl.d > 54) sl.d = 127;
     }
-    for (auto& e : extra)
-        for (auto& sl : slots)
-            if (sl.s == 127) { sl = e; break; }
     for (int i = 0; i < 8; ++i)
     {
         r[0x68 + i * 3] = (uint8_t) slots[i].s;
         r[0x69 + i * 3] = (uint8_t) slots[i].d;
         r[0x6A + i * 3] = (uint8_t) std::clamp (slots[i].dep, 0, 127);
+    }
+}
+
+bool isCobaltPatch (const int* v) { return v[P_MIX_MODE] != 0; }
+
+void cobaltFromParams (const int* v, uint8_t r[128])
+{
+    patchFromParams (v, r);   // shared bytes
+    auto alg = [] (int core) { return (uint8_t) (core >= NumCarbonCores ? core - NumCarbonCores : 0); };
+    r[0x31] = alg (v[P_CORE1]);
+    r[0x32] = alg (v[P_CORE2]);
+    r[0x08] = (uint8_t) v[P_OSC_MIX];
+    r[0x09] = (uint8_t) v[P_PARAMB1];
+    r[0x0A] = (uint8_t) v[P_PARAMB2];
+    const int ft = v[P_FILTER_TYPE];
+    r[0x33] = (uint8_t) (ft >= 34 ? ft - 34 : ft <= 1 ? ft + 4 : ft >= 8 && ft <= 32 ? ft - 2 : 1);
+    const int cs = v[P_CUT_SCALING];
+    r[0x63] = (uint8_t) (cs == 2 ? 0 : cs == 0 ? 1 : 2);
+    r[0x64] = r[0x65] = r[0x66] = r[0x67] = 0;
+    // LFO shapes back to the 7 Cobalt waveforms
+    auto wave = [] (int shape)
+    {
+        static const int back[15] = { 0, 0, 1, 1, 1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 6 };
+        return (uint8_t) (back[std::clamp (shape, 0, 14)] * 18);
+    };
+    r[0x1D] = wave (v[P_LFO1_SHAPE]); r[0x26] = wave (v[P_LFO2_SHAPE]); r[0x61] = wave (v[P_LFO3_SHAPE]);
+    auto mode = [] (int m) { return (uint8_t) (m == 2 ? 84 : m == 1 ? 42 : 0); };
+    r[0x2A] = mode (v[P_LFO1_MODE]); r[0x2B] = mode (v[P_LFO2_MODE]); r[0x28] = mode (v[P_LFO3_MODE]);
+    for (int i = 0; i < 8; ++i)
+    {
+        int s = v[P_S1_SRC + i * 3], d = v[P_S1_DST + i * 3];
+        int cd;
+        if (s >= NumSources || ! isDest (d)) cd = -1;
+        else if (d <= 1) cd = d;
+        else if (d == D_MIX) cd = 2;
+        else if (d == D_PARAMB1) cd = 3;
+        else if (d == D_PARAMB2) cd = 4;
+        else if (d >= 5 && d <= 15) cd = d;
+        else if (d >= 19 && d <= 57) cd = d - 3;
+        else cd = -1;   // XMod, Levels, LFO Transforms: no Cobalt equivalent
+        r[0x68 + i * 3] = (uint8_t) (cd < 0 ? 127 : s);
+        r[0x69 + i * 3] = (uint8_t) (cd < 0 ? 127 : cd);
+        r[0x6A + i * 3] = (uint8_t) v[P_S1_DEP + i * 3];
     }
 }
 

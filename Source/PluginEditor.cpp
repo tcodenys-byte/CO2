@@ -468,7 +468,7 @@ int Panel::destForParam (int p)
     {
         case P_CONTOUR1: return D_CONTOUR1; case P_CONTOUR2: return D_CONTOUR2;
         case P_PARAMB1: return D_PARAMB1; case P_PARAMB2: return D_PARAMB2; case P_XMOD: return D_XMOD;
-        case P_LEVEL1: return D_LEVEL1; case P_LEVEL2: return D_LEVEL2;
+        case P_LEVEL1: return D_LEVEL1; case P_LEVEL2: return D_LEVEL2; case P_OSC_MIX: return D_MIX;
         case P_OSC1_TUNE: case P_OSC1_FINE: return D_PITCH1;
         case P_OSC2_TUNE: case P_OSC2_FINE: return D_PITCH2;
         case P_LFO1_RATE: return D_LFO1_RATE; case P_LFO2_RATE: return D_LFO2_RATE; case P_LFO3_RATE: return D_LFO3_RATE;
@@ -480,7 +480,7 @@ int Panel::destForParam (int p)
         case P_AEG_A: return D_AEG_A; case P_AEG_D: return D_AEG_D; case P_AEG_S: return D_AEG_S; case P_AEG_R: return D_AEG_R; case P_AEG_AMT: return D_AEG_AMT;
         case P_MEG_A: return D_MEG_A; case P_MEG_D: return D_MEG_D; case P_MEG_S: return D_MEG_S; case P_MEG_R: return D_MEG_R; case P_MEG_AMT: return D_MEG_AMT;
         case P_GLIDE: return D_GLIDE;
-        case P_VOLUME: case P_OUT_LEVEL: return D_FX_AMOUNT;
+        case P_OUT_LEVEL: return D_FX_AMOUNT;
         default: break;
     }
     for (int s = 0; s < 3; ++s)
@@ -623,7 +623,7 @@ String Panel::settingText (int id) const
 void Panel::buildPages()
 {
     auto range = [] (int a, int b) { std::vector<int> v; for (int i = a; i <= b; ++i) v.push_back (i); return v; };
-    pages.push_back ({ "OSCILLATORS", { P_CORE1, P_CONTOUR1, P_PARAMB1, P_OSC1_TUNE, P_OSC1_FINE, P_LEVEL1, P_CORE2, P_CONTOUR2, P_PARAMB2,
+    pages.push_back ({ "OSCILLATORS", { P_MIX_MODE, P_OSC_MIX, P_CORE1, P_CONTOUR1, P_PARAMB1, P_OSC1_TUNE, P_OSC1_FINE, P_LEVEL1, P_CORE2, P_CONTOUR2, P_PARAMB2,
                                          P_OSC2_TUNE, P_OSC2_FINE, P_LEVEL2, P_XCORE, P_XMOD, P_DRIFT, P_FREE_RUN, P_VINTAGE } });
     pages.push_back ({ "FILTER", { P_FILTER_TYPE, P_CUTOFF, P_RESO, P_WARP, P_CUT_SCALING, P_NOTE_CUTOFF, P_AFT_CUTOFF } });
     pages.push_back ({ "FILTER EG", { P_FEG_A, P_FEG_D, P_FEG_S, P_FEG_R, P_FEG_AMT, P_FEG_TYPE } });
@@ -634,9 +634,9 @@ void Panel::buildPages()
     pages.push_back ({ "LFO 3", { P_LFO3_RATE, P_LFO3_SYNC, P_LFO3_DEPTH, P_LFO3_SHAPE, P_LFO3_TRANS, P_LFO3_MODE } });
     pages.push_back ({ "MOD MATRIX", range (P_S1_SRC, P_S8_DEP) });
     pages.push_back ({ "SOURCE DEPTHS", range (P_DEP_NOTE, P_DEP_YM) });
-    pages.push_back ({ "VOICE", { P_VOICE_MODE, P_GLIDE, P_OCTAVE, P_BEND, P_WIDTH, P_OUT_LEVEL, P_PATCH_GAIN } });
+    pages.push_back ({ "VOICE", { P_VOICE_MODE, P_GLIDE, P_OCTAVE, P_BEND, P_WIDTH, P_PATCH_GAIN } });
     pages.push_back ({ "ARP / CHORD", { P_ARP_ON, P_ARP_DIR, P_ARP_OCT, P_ARP_DIV, P_ARP_SWING, P_ARP_GATE, P_CHORD_INV } });
-    pages.push_back ({ "FX", [] { std::vector<int> v { P_FX_MODE, P_FX_SYNC }; for (int p = P_FX1_TYPE; p <= P_FX3_F; ++p) v.push_back (p); return v; }() });
+    pages.push_back ({ "FX", [] { std::vector<int> v { P_OUT_LEVEL, P_FX_MODE, P_FX_SYNC }; for (int p = P_FX1_TYPE; p <= P_FX3_F; ++p) v.push_back (p); return v; }() });
     pages.push_back ({ "SEQUENCER", { setCode (Set_Tempo), setCode (Set_FollowHost), setCode (Set_SeqLength), setCode (Set_SeqQuantize),
                                       setCode (Set_SeqTranspose), setCode (Set_SeqMute), P_LINKED_SEQ } });
     pages.push_back ({ "GLOBAL", { setCode (Set_MidiChannel), setCode (Set_Velocity), setCode (Set_Latch), setCode (Set_Transpose),
@@ -797,15 +797,15 @@ void Panel::buttonPressed (int id, bool down)
             const int i = id - B_ANIM1;
             if (sh)
             {
-                std::vector<uint8_t> rec (128);
-                proc.makePatchRecord (rec.data());
+                std::vector<uint8_t> rec (129);
+                rec[128] = (uint8_t) proc.makePatchRecord (rec.data());
                 proc.quickRecall[(size_t) i] = rec;
                 proc.quickNames[(size_t) i] = proc.currentPresetName;
                 flash ("Stored in Quick Recall " + String (i + 1));
             }
             else if (pa)
             {
-                if (proc.quickRecall[(size_t) i].size() == 128) proc.applyPatchRecord (proc.quickRecall[(size_t) i].data(), proc.quickNames[(size_t) i]);
+                if (proc.quickRecall[(size_t) i].size() >= 128) proc.applyPatchRecord (proc.quickRecall[(size_t) i].data(), proc.quickNames[(size_t) i], proc.quickRecall[(size_t) i].size() > 128 ? proc.quickRecall[(size_t) i][128] : MODEL_CARBON);
                 else flash ("Quick Recall " + String (i + 1) + " is empty (SHIFT + ANIM stores)");
             }
             else flash ("Anim lane " + String (i + 1) + ": turn knobs while recording");
@@ -849,7 +849,7 @@ void Panel::refreshButtons()
     set (B_RECORD, proc.ui().seqRecording.load() || (stepModeOn && blinkOn));
     set (B_MUTE, s.seqMuted);
     set (B_EDITBTN, menuOn, Colours::white);
-    for (int i = 0; i < 4; ++i) set (B_ANIM1 + i, proc.quickRecall[(size_t) i].size() == 128, amberC);
+    for (int i = 0; i < 4; ++i) set (B_ANIM1 + i, proc.quickRecall[(size_t) i].size() >= 128, amberC);
     set (B_MODSLOT, proc.getValue (P_S1_SRC + slotSel * 3) != SRC_NONE);
 }
 

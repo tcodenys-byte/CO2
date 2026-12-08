@@ -120,11 +120,13 @@ float Filter::process (float x, float hz, float r, float w)
     }
     else if (type == 35 || type == 36)
     {
-        // Balanced LP / HP: Morph fades 12 dB -> 24 dB, passband held up as the resonance rises
+        // Balanced LP / HP: Morph goes 4-pole -> bandpass -> 1-pole (Cobalt8 manual); the passband is held up
+        // as the resonance rises (the "balanced" types lose less low end at high resonance)
         const float comp = 1.0f + k * (type == 35 ? 0.45f : 0.25f);
-        const float lp = lerp (y[1], y[3], w);
-        const float hp = lerp (u - 2.0f * y[0] + y[1], u - 4.0f * y[0] + 6.0f * y[1] - 4.0f * y[2] + y[3], w);
-        out = (type == 35 ? lp : hp) * comp;
+        const float bp = 4.0f * (y[1] - 2.0f * y[2] + y[3]);
+        const float p4 = type == 35 ? y[3] : u - 4.0f * y[0] + 6.0f * y[1] - 4.0f * y[2] + y[3];
+        const float p1 = type == 35 ? y[0] : u - y[0];
+        out = (w < 0.5f ? lerp (p4, bp, w * 2.0f) : lerp (bp, p1, w * 2.0f - 1.0f)) * comp;
     }
     else
     {
