@@ -1,0 +1,10 @@
+build/
+out/
+.vs/
+.vscode/
+*.user
+CMakeUserPresets.json
+JUCE/
+Builds/
+pjbuild/
+out/
