@@ -31,6 +31,7 @@ Co2Processor::Co2Processor()
         paramPtr[(size_t) p] = apvts.getRawParameterValue (kParams[p].id);
     uiSettings = engine.settings;
     ensureFactoryPatches();
+    rescanPatches();
 }
 
 bool Co2Processor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -291,6 +292,8 @@ static bool findPatchDump (const juce::MemoryBlock& mb, size_t& at, size_t from 
     return false;
 }
 
+static juce::String cleanPatchName (juce::String n);
+
 bool Co2Processor::loadSyxFile (const juce::File& f)
 {
     juce::MemoryBlock mb;
@@ -302,12 +305,7 @@ bool Co2Processor::loadSyxFile (const juce::File& f)
     {
         DBG ("CO2: patch dump is not from a Carbon8 (model byte " << (int) d[4] << "); loading it anyway");
     }
-    auto name = f.getFileNameWithoutExtension();
-    // "NNN Name" or "NNN-Name_XYZ" -> "Name"
-    if (name.length() > 4 && juce::CharacterFunctions::isDigit (name[0]) && juce::CharacterFunctions::isDigit (name[2])
-        && (name[3] == ' ' || name[3] == '-'))
-        name = name.substring (4);
-    applyPatchRecord (d + 8, name.replaceCharacter ('_', ' ').trim());
+    applyPatchRecord (d + 8, cleanPatchName (f.getFileNameWithoutExtension()));
     return true;
 }
 
@@ -338,12 +336,12 @@ int Co2Processor::importSyxBank (const juce::File& f, int bank)
         const auto base = f.getFileNameWithoutExtension();
         const auto name = count == 0 && ! findPatchDump (mb, at, at + 137) ? base : base + " " + juce::String (count + 1);
         auto out = getBankFolder (bank).getChildFile (juce::String (slot).paddedLeft ('0', 3) + " " + juce::File::createLegalFileName (name) + ".syx");
-        for (auto& old : getBankFolder (bank).findChildFiles (juce::File::findFiles, false, juce::String (slot).paddedLeft ('0', 3) + " *.syx"))
-            old.deleteFile();
+        if (hasSlot (bank, slot) && slotRef (bank, slot).dumps == 1) slotRef (bank, slot).file.moveToTrash();
         out.replaceWithData (d, 137);
         ++count;
         from = (size_t) (d - static_cast<const uint8_t*> (mb.getData())) + 137;
     }
+    rescanPatches();
     return count;
 }
 
@@ -354,54 +352,187 @@ juce::File Co2Processor::getRootFolder()
     return dir;
 }
 
+// ---------------------------------------------------------------- patch folders and index
+static juce::String cleanPatchName (juce::String n)
+{
+    // "012 Name", "012-Name", "012_Name" -> "Name"
+    int i = 0;
+    while (i < n.length() && i < 3 && juce::CharacterFunctions::isDigit (n[i])) ++i;
+    if (i > 0 && i < n.length() && (n[i] == ' ' || n[i] == '-' || n[i] == '_' || n[i] == '.')) n = n.substring (i + 1);
+    n = n.replaceCharacter ('_', ' ').trim();
+    return n.isEmpty() ? juce::String ("Untitled") : n;
+}
+
+static int leadingNumber (const juce::String& n)
+{
+    int i = 0;
+    while (i < n.length() && juce::CharacterFunctions::isDigit (n[i])) ++i;
+    if (i == 0 || i > 3) return -1;
+    if (i < n.length() && juce::CharacterFunctions::isLetter (n[i])) return -1;   // "80s Lead" is a name, not a slot
+    return n.substring (0, i).getIntValue();
+}
+
+static int trailingNumber (const juce::String& n)
+{
+    int i = n.length();
+    while (i > 0 && juce::CharacterFunctions::isDigit (n[i - 1])) --i;
+    return i < n.length() ? n.substring (i).getIntValue() : -1;
+}
+
+static juce::Array<juce::File> syxFilesIn (const juce::File& dir, bool recursive)
+{
+    juce::Array<juce::File> out;
+    if (! dir.isDirectory()) return out;
+    for (const auto& f : dir.findChildFiles (juce::File::findFiles, recursive, "*"))
+        if (f.getFileExtension().equalsIgnoreCase (".syx")) out.add (f);
+    return out;
+}
+
+static std::vector<size_t> patchDumpsIn (const juce::File& f)
+{
+    std::vector<size_t> at;
+    juce::MemoryBlock mb;
+    if (f.getSize() > 4 * 1024 * 1024 || ! f.loadFileAsData (mb)) return at;
+    size_t pos = 0, from = 0;
+    while (findPatchDump (mb, pos, from)) { at.push_back (pos); from = pos + 137; }
+    return at;
+}
+
+juce::File Co2Processor::findBankFolder (int bank) const
+{
+    const auto root = getRootFolder().getChildFile ("Patches");
+    for (const auto& d : root.findChildFiles (juce::File::findDirectories, false, "*"))
+        if (trailingNumber (d.getFileName()) == bank) return d;
+    return {};
+}
+
 juce::File Co2Processor::getBankFolder (int bank) const
 {
-    auto dir = getRootFolder().getChildFile ("Patches").getChildFile ("Bank " + juce::String (bank));
-    dir.createDirectory();
+    auto dir = findBankFolder (bank);
+    if (dir == juce::File())
+    {
+        dir = getRootFolder().getChildFile ("Patches").getChildFile ("Bank " + juce::String (bank));
+        dir.createDirectory();
+    }
     return dir;
 }
 
-juce::File Co2Processor::fileForSlot (int bank, int slot) const
+juce::int64 Co2Processor::patchFolderSignature() const
 {
-    const auto files = getBankFolder (bank).findChildFiles (juce::File::findFiles, false, juce::String (slot).paddedLeft ('0', 3) + " *.syx");
-    return files.isEmpty() ? juce::File() : files[0];
+    const auto root = getRootFolder().getChildFile ("Patches");
+    juce::int64 sig = 17;
+    for (const auto& f : syxFilesIn (root, true))
+        sig = sig * 31 + f.getFullPathName().hashCode64() + f.getSize() * 7 + f.getLastModificationTime().toMilliseconds();
+    for (const auto& d : root.findChildFiles (juce::File::findDirectories, false, "*"))
+        sig = sig * 31 + d.getFileName().hashCode64();
+    return sig;
 }
 
-juce::String Co2Processor::nameForSlot (int bank, int slot) const
+void Co2Processor::rescanPatches()
 {
-    const auto f = fileForSlot (bank, slot);
-    return f == juce::File() ? juce::String() : f.getFileNameWithoutExtension().substring (4);
+    unplacedPatches = 0;
+    const auto root = getRootFolder().getChildFile ("Patches");
+    for (int bank = 0; bank < NumBanks; ++bank)
+    {
+        auto& slots = patchIndex[(size_t) bank];
+        for (auto& r : slots) r = {};
+        const auto dir = findBankFolder (bank);
+        auto files = syxFilesIn (dir, true);
+        if (bank == 0) files.addArray (syxFilesIn (root, false));   // loose files in Patches go to Bank 0
+        std::sort (files.begin(), files.end(), [] (const juce::File& a, const juce::File& b)
+                   { return a.getFileName().compareNatural (b.getFileName()) < 0; });
+
+        struct Pending { PatchRef ref; int wanted; };
+        std::vector<Pending> numbered, dumps, rest;
+        for (const auto& f : files)
+        {
+            const auto at = patchDumpsIn (f);
+            const auto base = f.getFileNameWithoutExtension();
+            if (at.size() == 1)
+            {
+                const int n = leadingNumber (base);
+                PatchRef r { f, 0, 1, cleanPatchName (base) };
+                if (n >= 0) numbered.push_back ({ r, n % SlotsPerBank }); else rest.push_back ({ r, -1 });
+            }
+            else if (at.size() > 1)
+            {
+                juce::MemoryBlock mb;
+                f.loadFileAsData (mb);
+                const auto* d = static_cast<const uint8_t*> (mb.getData());
+                for (size_t k = 0; k < at.size(); ++k)
+                    dumps.push_back ({ PatchRef { f, (int) k, (int) at.size(), cleanPatchName (base) + " " + juce::String ((int) k + 1) },
+                                       d[at[k] + 7] % SlotsPerBank });
+            }
+        }
+        auto place = [&slots, this] (std::vector<Pending>& list, bool useWanted, std::vector<Pending>* overflow)
+        {
+            for (auto& p : list)
+            {
+                int s = -1;
+                if (useWanted && p.wanted >= 0 && slots[(size_t) p.wanted].dumps == 0) s = p.wanted;
+                if (s < 0 && overflow != nullptr) { overflow->push_back (p); continue; }
+                for (int i = 0; i < SlotsPerBank && s < 0; ++i) if (slots[(size_t) i].dumps == 0) s = i;
+                if (s < 0) { ++unplacedPatches; continue; }
+                slots[(size_t) s] = p.ref;
+            }
+        };
+        std::vector<Pending> later;
+        place (numbered, true, &later);   // numbered files keep their number
+        place (dumps, true, &later);      // bank dumps keep their slot bytes
+        place (later, false, nullptr);    // clashes, then unnumbered files, fill free slots in name order
+        place (rest, false, nullptr);
+    }
+}
+
+bool Co2Processor::loadSyxDump (const juce::File& f, int dump, const juce::String& name)
+{
+    juce::MemoryBlock mb;
+    if (! f.loadFileAsData (mb)) return false;
+    size_t at = 0, from = 0;
+    for (int k = 0; k <= dump; ++k)
+    {
+        if (! findPatchDump (mb, at, from)) return false;
+        from = at + 137;
+    }
+    applyPatchRecord (static_cast<const uint8_t*> (mb.getData()) + at + 8, name);
+    return true;
 }
 
 bool Co2Processor::loadSlot (int bank, int slot)
 {
-    const auto f = fileForSlot (bank, slot);
-    if (f == juce::File()) return false;
+    if (! hasSlot (bank, slot)) return false;
+    const auto& r = slotRef (bank, slot);
     currentBank = bank; currentSlot = slot;
-    return loadSyxFile (f);
+    return loadSyxDump (r.file, r.dump, r.name);
+}
+
+bool Co2Processor::deleteSlot (int bank, int slot)
+{
+    if (! hasSlot (bank, slot) || slotRef (bank, slot).dumps != 1) return false;
+    const bool ok = slotRef (bank, slot).file.moveToTrash();
+    rescanPatches();
+    return ok;
 }
 
 bool Co2Processor::saveSlot (int bank, int slot, const juce::String& name)
 {
-    for (auto& old : getBankFolder (bank).findChildFiles (juce::File::findFiles, false, juce::String (slot).paddedLeft ('0', 3) + " *.syx"))
-        old.deleteFile();
+    if (hasSlot (bank, slot) && slotRef (bank, slot).dumps == 1) slotRef (bank, slot).file.moveToTrash();
     currentBank = bank; currentSlot = slot; currentPresetName = name;
     const auto ok = saveSyxFile (getBankFolder (bank).getChildFile (juce::String (slot).paddedLeft ('0', 3) + " "
                                                                     + juce::File::createLegalFileName (name) + ".syx"));
+    rescanPatches();
     if (onPatchChanged) onPatchChanged();
     return ok;
 }
 
 void Co2Processor::ensureFactoryPatches()
 {
+    // only on a fresh install: an existing Bank 0 (with the user's own patches) is left alone
+    if (findBankFolder (0) != juce::File()) return;
     const auto dir = getBankFolder (0);
     int slot = 0;
     for (const auto& fp : factory::patches)
-    {
-        if (fileForSlot (0, slot) == juce::File())
-            dir.getChildFile (juce::String (slot).paddedLeft ('0', 3) + " " + fp.name + ".syx").replaceWithData (fp.data, 137);
-        ++slot;
-    }
+        dir.getChildFile (juce::String (slot++).paddedLeft ('0', 3) + " " + fp.name + ".syx").replaceWithData (fp.data, 137);
 }
 
 // A random but musical patch: every voice parameter drawn from a useful range.

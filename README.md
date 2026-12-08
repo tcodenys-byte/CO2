@@ -25,7 +25,12 @@ JUCE 8.0.10 is fetched automatically (`-DCO2_JUCE_PATH=...` uses a local checkou
 ## Patches
 
 - **Carbon8 SysEx patches** (`F0 00 21 07 1D 02 <bank> <slot> <128 bytes> F7`, 137 bytes) load and save **byte for byte**: every parameter is one byte (or bit field) of the hardware's patch record.
-- The **Preset Manager** (bottom right) shows 5 banks x 100 slots, stored as `.syx` files in `Documents\byte\CO2\Patches\Bank N\NNN Name.syx`. Click a slot to load it; right-click to save the current patch there or delete it. **IMPORT** takes single patches or whole bank dumps (every patch dump in the file goes to the selected bank, at its own slot number). **EXPORT** writes the current patch as a `.syx` that a Carbon8 (or MODALapp) accepts.
+- The **Preset Manager** (bottom right) shows 5 banks x 100 slots, filled automatically from `Documents\byte\CO2\Patches\Bank 0` … `Bank 4` (any folder whose name ends in the bank number). Every `.syx` in a bank folder appears, whatever its name:
+  - Files that start with a number (`012 Name.syx`, `012-Name_XYZ.syx`) go to that slot.
+  - Bank dumps (many patches in one file) keep their own slot numbers.
+  - Everything else fills the free slots in name order. Loose files in `Patches` itself go to Bank 0.
+  - Copy patches in while the plugin is open and they appear within a couple of seconds.
+- Click a slot to load it; hover to see its file; right-click to save the current patch there, delete it (to the recycle bin) or show its file. **IMPORT** takes single patches or whole bank dumps (every patch dump in the file goes to the selected bank, at its own slot number). **EXPORT** writes the current patch as a `.syx` that a Carbon8 (or MODALapp) accepts.
 - Patch dumps sent to the plugin over MIDI SysEx are loaded too.
 - Two factory patches (Tektwing, Sea Of Sand) are in Bank 0. The DAW project stores the whole state (patch, sequence, chord, quick recall slots, settings).
 - **INIT** loads the init patch, **RAND** a random musical patch.

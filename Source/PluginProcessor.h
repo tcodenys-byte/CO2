@@ -69,11 +69,21 @@ public:
     bool saveSyxFile (const juce::File& f);
     int  importSyxBank (const juce::File& f, int bank);     // every patch dump in the file -> bank folder
     static juce::File getRootFolder();
-    juce::File getBankFolder (int bank) const;
-    juce::File fileForSlot (int bank, int slot) const;
-    juce::String nameForSlot (int bank, int slot) const;
+    juce::File getBankFolder (int bank) const;               // existing "Bank N" folder (any spelling) or a new one
+    // Preset index: every .syx in Patches/Bank N, whatever its name; numbered files ("012 Name",
+    // "012-Name") keep their number, bank dumps keep their slot bytes, the rest fill free slots.
+    struct PatchRef { juce::File file; int dump = 0; int dumps = 0; juce::String name; };
+    static constexpr int NumBanks = 5, SlotsPerBank = 100;
+    void rescanPatches();
+    juce::int64 patchFolderSignature() const;              // changes when files are added / edited / removed
+    bool hasSlot (int bank, int slot) const { return patchIndex[(size_t) bank][(size_t) slot].dumps > 0; }
+    const PatchRef& slotRef (int bank, int slot) const { return patchIndex[(size_t) bank][(size_t) slot]; }
+    juce::String nameForSlot (int bank, int slot) const { return slotRef (bank, slot).name; }
+    int unplacedPatches = 0;                               // patches that did not fit in 100 slots
     bool loadSlot (int bank, int slot);
     bool saveSlot (int bank, int slot, const juce::String& name);
+    bool deleteSlot (int bank, int slot);                  // single-patch files only
+    bool loadSyxDump (const juce::File& f, int dump, const juce::String& name);
     void randomPatch();
     // quick recall slots (Patch + ANIM 1..4 recalls, Shift + ANIM stores)
     std::array<std::vector<uint8_t>, 4> quickRecall;
@@ -87,6 +97,8 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void handleAsyncUpdate() override;
     void ensureFactoryPatches();
+    std::array<std::array<PatchRef, SlotsPerBank>, NumBanks> patchIndex;
+    juce::File findBankFolder (int bank) const;
 
     co2::Engine engine;
     juce::SpinLock engineLock;

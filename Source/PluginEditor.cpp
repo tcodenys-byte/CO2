@@ -144,7 +144,25 @@ void MatrixCell::mouseDown (const MouseEvent& e)
 }
 
 // =================================================================== preset manager
-PresetManager::PresetManager (Co2Processor& p) : proc (p) { refresh(); }
+PresetManager::PresetManager (Co2Processor& p) : proc (p)
+{
+    signature = proc.patchFolderSignature();
+    refresh();
+    startTimer (1500);   // pick up patches copied into the folders while the plugin is open
+}
+
+void PresetManager::timerCallback()
+{
+    const auto sig = proc.patchFolderSignature();
+    if (sig != signature) rescan();
+}
+
+void PresetManager::rescan()
+{
+    proc.rescanPatches();
+    signature = proc.patchFolderSignature();
+    refresh();
+}
 
 Rectangle<int> PresetManager::bankR (int b) const { return { 8, 26 + b * 38, 74, 30 }; }
 Rectangle<int> PresetManager::btnR (int i) const { return { getWidth() - 4 - (4 - i) * 70, 3, 66, 19 }; }
@@ -171,7 +189,11 @@ void PresetManager::paint (Graphics& g)
     g.drawText ("PRESET MANAGER", 8, 4, 200, 18, Justification::centredLeft);
     g.setColour (theme::bayInk.withAlpha (0.5f));
     g.setFont (theme::font (9.5f, false));
-    g.drawText ("Carbon8 .syx   click: load   right-click: save / delete", 140, 4, 300, 18, Justification::centredLeft);
+    int count = 0;
+    for (int b = 0; b < Co2Processor::NumBanks; ++b) for (int s = 0; s < Co2Processor::SlotsPerBank; ++s) count += proc.hasSlot (b, s) ? 1 : 0;
+    String info = String (count) + " patches";
+    if (proc.unplacedPatches > 0) info << " (" << proc.unplacedPatches << " did not fit)";
+    g.drawText (info + "   click: load   right-click: save / delete", 140, 4, 360, 18, Justification::centredLeft);
 
     for (int b = 0; b < 5; ++b)
     {
@@ -225,18 +247,34 @@ void PresetManager::mouseDown (const MouseEvent& e)
             {
                 PopupMenu m;
                 m.addItem (1, "Save current patch here");
-                m.addItem (2, "Delete", names[s].isNotEmpty());
+                const bool single = proc.hasSlot (bank, s) && proc.slotRef (bank, s).dumps == 1;
+                m.addItem (2, "Delete (to recycle bin)", single);
+                if (proc.hasSlot (bank, s)) m.addItem (3, "Show file: " + proc.slotRef (bank, s).file.getFileName());
                 m.showMenuAsync (PopupMenu::Options(), [this, s] (int r)
                 {
                     if (r == 1) proc.saveSlot (bank, s, proc.currentPresetName);
-                    else if (r == 2) proc.fileForSlot (bank, s).deleteFile();
-                    refresh();
+                    else if (r == 2) proc.deleteSlot (bank, s);
+                    else if (r == 3) proc.slotRef (bank, s).file.revealToUser();
+                    rescan();
                 });
                 return;
             }
-            if (names[s].isNotEmpty()) { proc.loadSlot (bank, s); repaint(); }
+            if (proc.hasSlot (bank, s)) { proc.loadSlot (bank, s); repaint(); }
             return;
         }
+}
+
+void PresetManager::mouseMove (const MouseEvent& e)
+{
+    String tip;
+    for (int s = 0; s < 100; ++s)
+        if (slotR (s).contains (e.getPosition()) && proc.hasSlot (bank, s))
+        {
+            const auto& r = proc.slotRef (bank, s);
+            tip = String (bank * 100 + s).paddedLeft ('0', 3) + "  " + r.name + "\n" + r.file.getFileName()
+                  + (r.dumps > 1 ? "  (patch " + String (r.dump + 1) + " of " + String (r.dumps) + ")" : String());
+        }
+    if (tip != getTooltip()) setTooltip (tip);
 }
 
 void PresetManager::importDialog()
@@ -253,7 +291,7 @@ void PresetManager::importDialog()
                 if (mb.getSize() <= 140) { if (proc.loadSyxFile (f)) ++total; }   // single patch: load it
                 else total += proc.importSyxBank (f, bank);
             }
-            refresh();
+            rescan();
             if (onMessage) onMessage (total > 0 ? "Imported " + String (total) + " patch" + (total > 1 ? "es" : "") : "No Carbon8 patch found");
         });
 }
@@ -623,7 +661,7 @@ void Panel::stepPreset (int delta)
         slot += delta;
         if (slot > 99) { slot = 0; bank = (bank + 1) % 5; }
         if (slot < 0) { slot = 99; bank = (bank + 4) % 5; }
-        if (proc.fileForSlot (bank, slot) != File()) { proc.loadSlot (bank, slot); presets.bank = bank; presets.refresh(); return; }
+        if (proc.hasSlot (bank, slot)) { proc.loadSlot (bank, slot); presets.bank = bank; presets.refresh(); return; }
     }
 }
 
@@ -633,7 +671,7 @@ void Panel::saveDialog()
     aw->addTextEditor ("name", proc.currentPresetName == "Init" ? String ("My Patch") : proc.currentPresetName, "Name");
     aw->addTextEditor ("bank", String (presets.bank), "Bank");
     int free = proc.currentSlot >= 0 && proc.currentBank == presets.bank ? proc.currentSlot : 0;
-    if (proc.currentSlot < 0) while (free < 99 && proc.fileForSlot (presets.bank, free) != File()) ++free;
+    if (proc.currentSlot < 0) while (free < 99 && proc.hasSlot (presets.bank, free)) ++free;
     aw->addTextEditor ("slot", String (free), "Slot");
     aw->addButton ("Save", 1, KeyPress (KeyPress::returnKey));
     aw->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
@@ -646,7 +684,7 @@ void Panel::saveDialog()
         const int s = jlimit (0, 99, aw->getTextEditorContents ("slot").getIntValue());
         proc.saveSlot (b, s, n.substring (0, 16));
         presets.bank = b;
-        presets.refresh();
+        presets.rescan();
         message = "Saved " + String (b * 100 + s).paddedLeft ('0', 3);
         messageTime = Time::getMillisecondCounter();
     }), true);

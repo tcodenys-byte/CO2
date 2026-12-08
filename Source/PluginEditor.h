@@ -37,13 +37,15 @@ private:
     juce::Rectangle<int> topR, botR;
 };
 
-class PresetManager : public juce::Component
+class PresetManager : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
 public:
     explicit PresetManager (Co2Processor& p);
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
-    void refresh();
+    void mouseMove (const juce::MouseEvent&) override;
+    void refresh();              // redraw from the index
+    void rescan();               // re-read the folders, then refresh
     int bank = 0;
     std::function<void (const juce::String&)> onMessage;
     std::function<void()> onSaveRequest;
@@ -53,6 +55,8 @@ private:
     Co2Processor& proc;
     juce::StringArray names;
     std::unique_ptr<juce::FileChooser> chooser;
+    juce::int64 signature = 0;
+    void timerCallback() override;
     juce::Rectangle<int> bankR (int b) const;
     juce::Rectangle<int> btnR (int i) const;
     juce::Rectangle<int> slotR (int s) const;
