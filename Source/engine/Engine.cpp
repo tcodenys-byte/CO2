@@ -749,7 +749,7 @@ void Engine::process (float* outL, float* outR, int n)
         ui.activeVoices.store (act);
 
         const float outLevel = uni (pvA (P_OUT_LEVEL));
-        const float gain = 0.42f * outLevel * outLevel * (float) pvA (P_PATCH_GAIN) / 100.0f;   // 0-100 transparent, above drives the limiter
+        const float gain = 0.42f * outLevel * outLevel * (0.5f + (float) pvA (P_PATCH_GAIN) / 200.0f);   // 100 = unity; the hardware law is not documented
         for (int i = 0; i < ns; ++i)
         {
             bufL[(size_t) (done + i)] = hbL.process (oL[2 * i], oL[2 * i + 1]) * gain;

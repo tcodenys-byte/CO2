@@ -43,7 +43,9 @@ struct Lfo
             }
         }
         const int shape = std::clamp ((int) (shapeF + 0.5f), 0, 14);
-        out = eval (shape, phase, clampf (t, -1.0f, 1.0f), cycles);
+        // LFOs modulate one way (0 .. depth): the sine / triangle shapes start a cycle at their bottom
+        const float ph = shape <= 4 ? frac (phase + 0.75f) : phase;
+        out = eval (shape, ph, clampf (t, -1.0f, 1.0f), cycles);
         return out;
     }
 
